@@ -1,4 +1,4 @@
-name: CI
+name: CI/CD
 
 on:
     pull_request:
@@ -6,10 +6,10 @@ on:
     push:
         branches: [main, prod]
 
-# A newer push cancels the older run on the same branch
+# Cancel outdated pull request runs, but never interrupt a deployment
 concurrency:
     group: ci-${{github.ref}}
-    cancel-in-progress: true
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The workflow can only read the code
 permissions:
@@ -42,3 +42,22 @@ jobs:
                 awk -v s="$size" 'BEGIN { exit !(s > 0 && s < 3000) }'
             - name: Security audit
               run: npm audit --omit=dev --audit-level=high
+
+    deploy:
+        name: deploy production
+        needs: verify
+        if: github.event_name == 'push' && github.ref == 'refs/heads/prod'
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                node-version: 24
+                cache: npm
+            - run: npm ci
+            - run: npx opennextjs-cloudflare build
+            - run: npx opennextjs-cloudflare deploy
+              env:
+                CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+                CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
