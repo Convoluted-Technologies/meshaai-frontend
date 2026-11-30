@@ -1,0 +1,38 @@
+name: CI
+
+on:
+    pull_request:
+        branches: [main]
+    push:
+        branches: [main]
+
+# A newer push cancels the older run on the same branch
+concurrency:
+    group: ci-${{github.ref}}
+    cancel-in-progress: true
+
+# The workflow can only read the code
+permissions:
+    contents: read
+
+jobs:
+    verify:
+        name: verify
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                node-version: 24 #matches my code version
+                cache: npm
+            - name: Install exact locked versions
+              run: npm ci
+            - name: Lint
+              run: npm run lint -- --max-warnings=222
+            - name: Type check
+              run: npx next typegen && npx tsc --noEmit
+            - name: Build
+              run: npm run build
+            - name: Security audit
+              run: npm audit --omit=dev --audit-level=high
