@@ -34,7 +34,11 @@ jobs:
               run: npx next typegen && npx tsc --noEmit
             - name: Build for Cloudflare (includes next build)
               run: npx opennextjs-cloudflare build
-            - name: Check the worker packages
-              run: npx wrangler deploy --dry-run
+            - name: Check Worker size (free plan)
+              run: |
+                npx wrangler deploy --dry-run | tee dry-run.txt
+                size=$(grep -oP 'gzip: \K[0-9.]+' dry-run.txt)
+                echo "gzip size: ${size} KiB (budget 3000, limit 3072)"
+                awk -v s="$size" 'BEGIN { exit !(s > 0 && s < 3000) }'
             - name: Security audit
               run: npm audit --omit=dev --audit-level=high
