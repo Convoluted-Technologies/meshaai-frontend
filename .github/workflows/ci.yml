@@ -2,9 +2,9 @@ name: CI
 
 on:
     pull_request:
-        branches: [main]
+        branches: [main, prod]
     push:
-        branches: [main]
+        branches: [main, prod]
 
 # A newer push cancels the older run on the same branch
 concurrency:
@@ -32,7 +32,9 @@ jobs:
               run: npm run lint -- --max-warnings=222
             - name: Type check
               run: npx next typegen && npx tsc --noEmit
-            - name: Build
-              run: npm run build
+            - name: Build for Cloudflare (includes next build)
+              run: npx opennextjs-cloudflare build
+            - name: Check the worker packages
+              run: npx wrangler deploy --dry-run
             - name: Security audit
               run: npm audit --omit=dev --audit-level=high
