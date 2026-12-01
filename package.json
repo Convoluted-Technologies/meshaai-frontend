@@ -11,8 +11,10 @@
   "dependencies": {
     "@opennextjs/cloudflare": "1.20.19",
     "framer-motion": "^14.14.0",
+    "iconsax-react": "^0.0.8",
     "leaflet": "^1.9.4",
-    "next": "16.4.5",
+    "lucide-react": "^1.82.0",
+    "next": "16.2.7",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-leaflet": "^5.0.0"
