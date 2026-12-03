@@ -1,25 +1,44 @@
-'use client';
+"use client";
 
-import { useState, useEffect } from 'react';
-import dynamic from 'next/dynamic';
-import { useCart } from '@/context/CartContext';
-import { useRouter } from 'next/navigation';
-import { resolveErrorMessage } from '@/lib/errorCodes';
+import { useState, useEffect } from "react";
+import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
+import {
+  X,
+  Zap,
+  KeyRound,
+  BadgeCheck,
+  MapPin,
+  Map as MapIcon,
+  Lock,
+  CreditCard,
+  Loader2,
+  AlertCircle,
+  ShieldCheck,
+  Phone,
+  User,
+  Landmark,
+  StickyNote,
+} from "lucide-react";
+import { useCart } from "@/context/CartContext";
+import { resolveErrorMessage } from "@/lib/errorCodes";
 import {
   getStoredCustomerSession,
   storeCustomerSession,
   CustomerSession,
-} from '@/lib/api/backendClient';
+} from "@/lib/api/backendClient";
 
-// Dynamically import Leaflet map picker for client-only rendering
-const LeafletMapPicker = dynamic(() => import('@/components/LeafletMapPicker'), {
-  ssr: false,
-  loading: () => (
-    <div className="h-64 bg-slate-100 animate-pulse rounded-2xl flex items-center justify-center text-xs text-slate-400">
-      Loading OpenStreetMap…
-    </div>
-  ),
-});
+const LeafletMapPicker = dynamic(
+  () => import("@/components/LeafletMapPicker"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-64 animate-pulse rounded-2xl bg-neutral-100 grid place-items-center text-xs text-neutral-400">
+        Loading map…
+      </div>
+    ),
+  },
+);
 
 interface SavedLocationItem {
   id?: string;
@@ -35,8 +54,36 @@ interface Props {
   onSuccess: () => void;
 }
 
-type AuthTab = 'guest' | 'login';
-type Step = 'form' | 'submitting' | 'done';
+type AuthTab = "guest" | "login";
+type Step = "form" | "submitting" | "done";
+
+const inputCls =
+  "w-full rounded-xl bg-neutral-50 px-4 py-3 text-sm text-neutral-900 ring-1 ring-neutral-200 outline-none transition placeholder:text-neutral-400 focus:bg-white focus:ring-2 focus:ring-[#e31b23]/50 disabled:opacity-60";
+
+function Field({
+  label,
+  icon: Icon,
+  hint,
+  children,
+}: {
+  label: string;
+  icon?: React.ComponentType<{ className?: string }>;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <label className="flex items-center gap-1.5 text-sm font-semibold text-neutral-800">
+        {Icon && <Icon className="h-4 w-4 text-neutral-400" />}
+        {label}
+        {hint && (
+          <span className="text-xs font-normal text-neutral-400">{hint}</span>
+        )}
+      </label>
+      {children}
+    </div>
+  );
+}
 
 export default function CheckoutModal({ onClose, onSuccess }: Props) {
   const router = useRouter();
@@ -57,44 +104,41 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
     setNote,
   } = useCart();
 
-  // Session & customer state
   const [session, setSession] = useState<CustomerSession | null>(null);
-  const [authTab, setAuthTab] = useState<AuthTab>('guest');
+  const [authTab, setAuthTab] = useState<AuthTab>("guest");
 
-  // Form fields
-  const [name, setName] = useState('');
-  const [phone, setPhoneLocal] = useState('');
-  const [address, setAddressLocal] = useState('');
-  const [landmark, setLandmarkLocal] = useState('');
-  const [note, setNoteLocal] = useState('');
+  const [name, setName] = useState("");
+  const [phone, setPhoneLocal] = useState("");
+  const [address, setAddressLocal] = useState("");
+  const [landmark, setLandmarkLocal] = useState("");
+  const [note, setNoteLocal] = useState("");
 
-  // Login form fields (for returning customer)
-  const [loginIdentifier, setLoginIdentifier] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
+  const [loginIdentifier, setLoginIdentifier] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
-  const [loginError, setLoginError] = useState('');
+  const [loginError, setLoginError] = useState("");
 
-  // OTP state (for guest / new checkout)
   const [otpSent, setOtpSent] = useState(false);
-  const [otpValue, setOtpValue] = useState('');
-  const [devOtp, setDevOtp] = useState('');
+  const [otpValue, setOtpValue] = useState("");
+  const [devOtp, setDevOtp] = useState("");
   const [otpVerified, setOtpVerified] = useState(false);
   const [otpLoading, setOtpLoading] = useState(false);
-  const [otpError, setOtpError] = useState('');
+  const [otpError, setOtpError] = useState("");
 
-  // Saved addresses
   const [savedAddresses, setSavedAddresses] = useState<SavedLocationItem[]>([]);
-  const [selectedAddressId, setSelectedAddressId] = useState<string>('custom');
+  const [selectedAddressId, setSelectedAddressId] = useState<string>("custom");
   const [loadingAddresses, setLoadingAddresses] = useState(false);
 
-  // Map picker modal toggle
   const [showMapPicker, setShowMapPicker] = useState(false);
 
-  // Submission
-  const [step, setStep] = useState<Step>('form');
-  const [submitError, setSubmitError] = useState('');
+  const [step, setStep] = useState<Step>("form");
+  const [submitError, setSubmitError] = useState("");
 
-  // Load customer session on mount
+  const isFormLocked = step === "submitting";
+  const totalLabel = quote
+    ? quote.grandTotalFormatted || formatPrice(quote.grandTotalKobo)
+    : "";
+
   useEffect(() => {
     const s = getStoredCustomerSession();
     if (s && s.token) {
@@ -106,17 +150,29 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
       setOtpVerified(true);
       fetchSavedAddresses(s.token);
     } else {
-      // Use cart state defaults if available
       if (cartPhone) setPhoneLocal(cartPhone);
       if (cartAddress) setAddressLocal(cartAddress);
       if (cartLandmark) setLandmarkLocal(cartLandmark);
     }
   }, [cartPhone, cartAddress, cartLandmark]);
 
+  // Escape to close + lock page scroll
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) =>
+      e.key === "Escape" && !isFormLocked && onClose();
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [isFormLocked, onClose]);
+
   async function fetchSavedAddresses(token: string) {
     setLoadingAddresses(true);
     try {
-      const res = await fetch('/api/me/locations', {
+      const res = await fetch("/api/me/locations", {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
@@ -127,7 +183,7 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
         setSavedAddresses(list);
         if (list.length > 0 && !address) {
           const first = list[0];
-          setSelectedAddressId(first.id || '0');
+          setSelectedAddressId(first.id || "0");
           setAddressLocal(first.address);
           if (first.landmark) setLandmarkLocal(first.landmark);
           if (first.latitude && first.longitude) {
@@ -143,20 +199,18 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
     }
   }
 
-  // ── Returning Customer Login (No OTP required) ──────────────────────────
   async function handleLoginSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!loginIdentifier.trim() || !loginPassword) {
-      setLoginError('Please enter your email/phone and password.');
+      setLoginError("Please enter your email/phone and password.");
       return;
     }
-    setLoginError('');
+    setLoginError("");
     setLoginLoading(true);
-
     try {
-      const res = await fetch('/api/auth/customer-login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("/api/auth/customer-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           identifier: loginIdentifier.trim(),
           password: loginPassword,
@@ -165,8 +219,8 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
       const data = await res.json();
       if (res.ok && data.token) {
         const userSession: CustomerSession = {
-          id: data.customer?.id || '',
-          name: data.customer?.name || '',
+          id: data.customer?.id || "",
+          name: data.customer?.name || "",
           phone: data.customer?.phone || loginIdentifier,
           email: data.customer?.email,
           token: data.token,
@@ -178,27 +232,28 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
         setOtpVerified(true);
         fetchSavedAddresses(data.token);
       } else {
-        setLoginError(resolveErrorMessage(data, 'Invalid credentials. Please try again.'));
+        setLoginError(
+          resolveErrorMessage(data, "Invalid credentials. Please try again."),
+        );
       }
     } catch {
-      setLoginError('Network error. Please try again.');
+      setLoginError("Network error. Please try again.");
     } finally {
       setLoginLoading(false);
     }
   }
 
-  // ── Guest OTP flow ───────────────────────────────────────────────────────
   async function handleSendOTP() {
     if (!phone.trim()) {
-      setOtpError('Please enter your phone number first.');
+      setOtpError("Please enter your phone number first.");
       return;
     }
-    setOtpError('');
+    setOtpError("");
     setOtpLoading(true);
     try {
-      const res = await fetch('/api/auth/otp/request', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("/api/auth/otp/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone }),
       });
       const data = await res.json();
@@ -206,10 +261,12 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
         setOtpSent(true);
         if (data.devOtp) setDevOtp(data.devOtp);
       } else {
-        setOtpError(resolveErrorMessage(data, 'Failed to send OTP. Try again.'));
+        setOtpError(
+          resolveErrorMessage(data, "Failed to send OTP. Try again."),
+        );
       }
     } catch {
-      setOtpError('Network error. Please try again.');
+      setOtpError("Network error. Please try again.");
     } finally {
       setOtpLoading(false);
     }
@@ -217,22 +274,22 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
 
   async function handleVerifyOTP() {
     if (!otpValue.trim()) {
-      setOtpError('Please enter the OTP code.');
+      setOtpError("Please enter the OTP code.");
       return;
     }
-    setOtpError('');
+    setOtpError("");
     setOtpLoading(true);
     try {
-      const res = await fetch('/api/auth/otp/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("/api/auth/otp/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone, otp: otpValue, name }),
       });
       const data = await res.json();
       if (res.ok && data.token) {
         setOtpVerified(true);
         const newSession: CustomerSession = {
-          id: data.customer?.id || '',
+          id: data.customer?.id || "",
           name: data.customer?.name || name,
           phone,
           token: data.token,
@@ -242,10 +299,12 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
         storeCustomerSession(newSession);
         setSession(newSession);
       } else {
-        setOtpError(resolveErrorMessage(data, 'Incorrect OTP. Please try again.'));
+        setOtpError(
+          resolveErrorMessage(data, "Incorrect OTP. Please try again."),
+        );
       }
     } catch {
-      setOtpError('Network error verifying OTP.');
+      setOtpError("Network error verifying OTP.");
     } finally {
       setOtpLoading(false);
     }
@@ -261,29 +320,19 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
     }
   }
 
-  // ── Place order & forward to Flutterwave ─────────────────────────────────
   async function handlePlaceOrder() {
-    if (!name.trim()) {
-      setSubmitError('Please enter your full name.');
-      return;
-    }
-    if (!phone.trim()) {
-      setSubmitError('Please enter your phone number.');
-      return;
-    }
-    if (!otpVerified) {
-      setSubmitError('Please complete phone verification or sign in to continue.');
-      return;
-    }
-    if (!address.trim()) {
-      setSubmitError('Please enter or select a delivery address.');
-      return;
-    }
+    if (!name.trim()) return setSubmitError("Please enter your full name.");
+    if (!phone.trim()) return setSubmitError("Please enter your phone number.");
+    if (!otpVerified)
+      return setSubmitError(
+        "Please complete phone verification or sign in to continue.",
+      );
+    if (!address.trim())
+      return setSubmitError("Please enter or select a delivery address.");
 
-    setStep('submitting');
-    setSubmitError('');
+    setStep("submitting");
+    setSubmitError("");
 
-    // Sync context state
     setPhone(phone);
     setAddress(address);
     setLandmark(landmark);
@@ -305,14 +354,14 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
     try {
       const idempotencyKey = `idem_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
       const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'Idempotency-Key': idempotencyKey,
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
       };
       const token = session?.token;
-      if (token) headers['Authorization'] = `Bearer ${token}`;
+      if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      const orderRes = await fetch('/api/orders', {
-        method: 'POST',
+      const orderRes = await fetch("/api/orders", {
+        method: "POST",
         headers,
         body: JSON.stringify({
           name,
@@ -326,28 +375,28 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
 
       const orderData = await orderRes.json();
       if (!orderRes.ok) {
-        setSubmitError(resolveErrorMessage(orderData, 'Failed to create order.'));
-        setStep('form');
+        setSubmitError(
+          resolveErrorMessage(orderData, "Failed to create order."),
+        );
+        setStep("form");
         return;
       }
 
       const createdOrder = orderData.order;
 
-      // Update session storage
       storeCustomerSession({
         name,
         phone,
         address,
         landmark,
-        id: session?.id || createdOrder?.customerId || '',
+        id: session?.id || createdOrder?.customerId || "",
       });
 
-      // Optionally save to customer address book in background
       if (token && address) {
-        fetch('/api/me/locations', {
-          method: 'POST',
+        fetch("/api/me/locations", {
+          method: "POST",
           headers: {
-            'Content-Type': 'application/json',
+            "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
@@ -359,10 +408,9 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
         }).catch(() => {});
       }
 
-      // Initialize Flutterwave payment
-      const payRes = await fetch('/api/payments/initialize', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const payRes = await fetch("/api/payments/initialize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orderCode: createdOrder.code }),
       });
       const payData = await payRes.json();
@@ -371,131 +419,148 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
         window.location.href = payData.checkoutUrl;
       } else {
         onSuccess();
-        router.push(`/orders/track?code=${createdOrder.code}&phone=${encodeURIComponent(phone)}`);
+        router.push(
+          `/orders/track?code=${createdOrder.code}&phone=${encodeURIComponent(phone)}`,
+        );
       }
     } catch (err: any) {
-      setSubmitError('Network error: ' + err.message);
-      setStep('form');
+      setSubmitError("Network error: " + err.message);
+      setStep("form");
     }
   }
 
-  const isFormLocked = step === 'submitting';
+  const quickSpots = [
+    {
+      label: "CBD",
+      lat: 9.0765,
+      lng: 7.3986,
+      address: "Central Business District, Abuja",
+    },
+    { label: "Garki", lat: 9.0579, lng: 7.4951, address: "Garki, Abuja" },
+    { label: "Wuse 2", lat: 9.082, lng: 7.439, address: "Wuse 2, Abuja" },
+  ];
+
+  const radioCard = (selected: boolean) =>
+    `flex w-full cursor-pointer items-start gap-3 rounded-2xl p-3.5 text-left ring-1 transition ${
+      selected
+        ? "bg-[#e31b23]/5 ring-2 ring-[#e31b23]"
+        : "bg-white ring-neutral-200 hover:ring-neutral-300"
+    }`;
 
   return (
     <>
-      {/* Backdrop */}
       <div
-        className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm"
         onClick={!isFormLocked ? onClose : undefined}
       />
 
-      {/* Modal Card */}
-      <div className="fixed inset-x-0 bottom-0 z-[70] max-h-[94vh] overflow-y-auto rounded-t-3xl bg-white shadow-2xl md:inset-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-full md:max-w-lg md:rounded-3xl md:max-h-[90vh] border border-slate-100">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Checkout"
+        className="fixed inset-x-0 bottom-0 z-[70] flex max-h-[94vh] flex-col overflow-hidden rounded-t-[32px] bg-white shadow-2xl md:inset-auto md:left-1/2 md:top-1/2 md:max-h-[90vh] md:w-full md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-[32px]"
+      >
         {/* Header */}
-        <div className="sticky top-0 bg-white/95 backdrop-blur-md px-4 sm:px-6 pt-5 pb-3 border-b border-slate-100 flex items-center justify-between rounded-t-3xl z-10">
+        <div className="flex items-center justify-between border-b border-neutral-100 px-5 py-4 sm:px-6">
           <div>
-            <h2 className="text-xl font-black text-slate-900 tracking-tight">Checkout</h2>
-            {quote && (
-              <p className="text-xs text-slate-500 mt-0.5">
-                Total: <span className="font-black text-[#e31b23]">{quote.grandTotalFormatted || formatPrice(quote.grandTotalKobo)}</span>
-              </p>
-            )}
+            <h2 className="text-xl font-black tracking-tight text-neutral-900">
+              Checkout
+            </h2>
+            <p className="text-xs text-neutral-500">
+              Details, delivery, then pay
+            </p>
           </div>
           {!isFormLocked && (
             <button
               onClick={onClose}
-              className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold flex items-center justify-center text-sm transition-colors"
+              aria-label="Close"
+              className="grid h-10 w-10 place-items-center rounded-full bg-neutral-100 text-neutral-600 transition hover:bg-neutral-200"
             >
-              ✕
+              <X className="h-5 w-5" />
             </button>
           )}
         </div>
 
-        <div className="p-4 sm:p-6 space-y-5">
-          {/* Customer Authentication State */}
+        {/* Body */}
+        <div className="flex-1 space-y-6 overflow-y-auto p-5 sm:p-6">
+          {/* Account */}
           {!session ? (
-            <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4">
-              {/* Tab Selector */}
-              <div className="flex bg-slate-200/80 p-1 rounded-xl mb-4 text-xs font-bold">
-                <button
-                  type="button"
-                  onClick={() => setAuthTab('guest')}
-                  className={`flex-1 py-2 rounded-lg transition-all ${
-                    authTab === 'guest'
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  ⚡ Fast Checkout (OTP)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAuthTab('login')}
-                  className={`flex-1 py-2 rounded-lg transition-all ${
-                    authTab === 'login'
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  🔑 Returning Customer
-                </button>
+            <div className="rounded-2xl bg-neutral-50 p-4 ring-1 ring-neutral-200/70">
+              <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-neutral-200/70 p-1 text-xs font-semibold">
+                {(
+                  [
+                    ["guest", "Quick checkout", Zap],
+                    ["login", "I have an account", KeyRound],
+                  ] as const
+                ).map(([key, label, Icon]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setAuthTab(key)}
+                    className={`flex items-center justify-center gap-1.5 rounded-lg py-2 transition ${
+                      authTab === key
+                        ? "bg-white text-neutral-900 shadow-sm"
+                        : "text-neutral-500 hover:text-neutral-800"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {label}
+                  </button>
+                ))}
               </div>
 
-              {authTab === 'login' ? (
-                /* Returning Customer Direct Login */
+              {authTab === "login" ? (
                 <form onSubmit={handleLoginSubmit} className="space-y-3">
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                      Email or Phone
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. 08012345678 or name@domain.com"
-                      value={loginIdentifier}
-                      onChange={(e) => setLoginIdentifier(e.target.value)}
-                      className="w-full text-sm bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 focus:outline-none focus:border-[#e31b23]"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                      Password
-                    </label>
-                    <input
-                      type="password"
-                      placeholder="Enter password"
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      className="w-full text-sm bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 focus:outline-none focus:border-[#e31b23]"
-                    />
-                  </div>
+                  <input
+                    type="text"
+                    placeholder="Email or phone number"
+                    value={loginIdentifier}
+                    onChange={(e) => setLoginIdentifier(e.target.value)}
+                    className={inputCls}
+                  />
+                  <input
+                    type="password"
+                    placeholder="Password"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    className={inputCls}
+                  />
                   {loginError && (
-                    <p className="text-xs text-[#e31b23] font-medium">{loginError}</p>
+                    <p className="text-xs font-medium text-[#e31b23]">
+                      {loginError}
+                    </p>
                   )}
                   <button
                     type="submit"
                     disabled={loginLoading}
-                    className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all disabled:opacity-60"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-neutral-900 py-3 text-sm font-semibold text-white transition hover:bg-neutral-700 disabled:opacity-60"
                   >
-                    {loginLoading ? 'Signing in…' : 'Sign In & Load Saved Addresses'}
+                    {loginLoading && (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    )}
+                    {loginLoading
+                      ? "Signing in…"
+                      : "Sign in and load saved addresses"}
                   </button>
                 </form>
               ) : (
-                /* Guest OTP Flow Notice */
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Enter your details below. We&apos;ll send a fast 6-digit SMS verification code to verify your phone number.
+                <p className="text-sm leading-relaxed text-neutral-600">
+                  Enter your details below. We&apos;ll text a 6-digit code to
+                  confirm your phone number.
                 </p>
               )}
             </div>
           ) : (
-            /* Logged in banner */
-            <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200/80 rounded-2xl p-3.5 text-xs text-emerald-800">
-              <div className="flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-[11px]">
-                  ✓
-                </span>
+            <div className="flex items-center justify-between rounded-2xl bg-emerald-50 p-3.5 ring-1 ring-emerald-200/70">
+              <div className="flex items-center gap-3">
+                <BadgeCheck className="h-6 w-6 text-emerald-600" />
                 <div>
-                  <p className="font-bold">Signed in as {session.name || 'Customer'}</p>
-                  <p className="text-emerald-700/80 font-mono text-[11px]">{session.phone}</p>
+                  <p className="text-sm font-semibold text-emerald-900">
+                    Signed in as {session.name || "Customer"}
+                  </p>
+                  <p className="font-mono text-xs text-emerald-700/80">
+                    {session.phone}
+                  </p>
                 </div>
               </div>
               <button
@@ -504,310 +569,297 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
                   setSession(null);
                   setOtpVerified(false);
                 }}
-                className="text-[11px] font-bold text-slate-500 hover:text-slate-800 underline"
+                className="text-xs font-semibold text-neutral-500 underline hover:text-neutral-800"
               >
-                Switch Account
+                Switch account
               </button>
             </div>
           )}
 
-          {/* Full Name */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-              Full Name
-            </label>
-            <input
-              type="text"
-              placeholder="e.g. Adaeze Okonkwo"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              disabled={isFormLocked}
-              className="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-900 focus:outline-none focus:border-[#e31b23] focus:ring-2 focus:ring-[#e31b23]/10 disabled:opacity-60 transition-all"
-            />
-          </div>
-
-          {/* Phone + OTP */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-              Phone Number
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="tel"
-                placeholder="08012345678"
-                value={phone}
-                onChange={(e) => {
-                  setPhoneLocal(e.target.value);
-                  if (!session?.token) {
-                    setOtpSent(false);
-                    setOtpVerified(false);
-                    setOtpValue('');
-                  }
-                }}
-                disabled={isFormLocked || otpVerified}
-                className="flex-1 text-sm bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-900 focus:outline-none focus:border-[#e31b23] focus:ring-2 focus:ring-[#e31b23]/10 disabled:opacity-60 font-mono transition-all"
-              />
-              {!otpVerified && (
-                <button
-                  type="button"
-                  onClick={handleSendOTP}
-                  disabled={otpLoading || isFormLocked}
-                  className="px-4 py-3 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl whitespace-nowrap disabled:opacity-50 transition-all flex-shrink-0"
-                >
-                  {otpLoading && !otpSent ? '…' : 'Send OTP'}
-                </button>
-              )}
-              {otpVerified && (
-                <div className="px-4 py-3 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold rounded-xl whitespace-nowrap flex items-center gap-1.5 flex-shrink-0">
-                  <span>✓</span> Verified
-                </div>
-              )}
-            </div>
-
-            {/* OTP Verification Box */}
-            {otpSent && !otpVerified && (
-              <div className="space-y-2 pt-2 bg-red-50/50 p-3 rounded-xl border border-red-100">
-                <p className="text-xs text-slate-600">
-                  Enter the 6-digit code sent to <strong className="font-mono">{phone}</strong>
-                  {devOtp && (
-                    <span className="ml-1 text-[#e31b23] font-mono font-bold">(Dev: {devOtp})</span>
-                  )}
-                </p>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    placeholder="000000"
-                    value={otpValue}
-                    onChange={(e) => setOtpValue(e.target.value.replace(/\D/g, ''))}
-                    disabled={otpLoading || isFormLocked}
-                    className="flex-1 text-base text-center tracking-[0.3em] bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-slate-900 focus:outline-none focus:border-[#e31b23] font-mono"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleVerifyOTP}
-                    disabled={otpLoading || otpValue.length < 4 || isFormLocked}
-                    className="px-5 py-2.5 bg-[#e31b23] hover:bg-[#c9151c] text-white text-xs font-bold rounded-xl whitespace-nowrap disabled:opacity-50 transition-all flex-shrink-0 shadow-md shadow-red-500/20"
-                  >
-                    {otpLoading ? '…' : 'Verify'}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {otpError && <p className="text-xs text-[#e31b23] font-medium">{otpError}</p>}
-          </div>
-
-          {/* Saved Addresses (if available) */}
-          {savedAddresses.length > 0 && (
-            <div className="space-y-2">
-              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-                Saved Delivery Addresses
-              </label>
-              <div className="grid grid-cols-1 gap-2">
-                {savedAddresses.map((item, idx) => {
-                  const idStr = item.id || String(idx);
-                  const isSelected = selectedAddressId === idStr;
-                  return (
-                    <div
-                      key={idStr}
-                      onClick={() => handleSelectSavedAddress(item)}
-                      className={`cursor-pointer p-3 rounded-xl border transition-all text-left flex items-start gap-3 ${
-                        isSelected
-                          ? 'border-[#e31b23] bg-red-50/30'
-                          : 'border-slate-200 bg-white hover:border-slate-300'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="savedAddress"
-                        checked={isSelected}
-                        onChange={() => handleSelectSavedAddress(item)}
-                        className="mt-1 accent-[#e31b23]"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-xs text-slate-900">
-                            {item.label || 'Saved Location'}
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-600 truncate mt-0.5">{item.address}</p>
-                        {item.landmark && (
-                          <p className="text-[11px] text-slate-400">Near: {item.landmark}</p>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-
-                <div
-                  onClick={() => setSelectedAddressId('custom')}
-                  className={`cursor-pointer p-3 rounded-xl border transition-all text-left flex items-center gap-3 ${
-                    selectedAddressId === 'custom'
-                      ? 'border-[#e31b23] bg-red-50/30'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="savedAddress"
-                    checked={selectedAddressId === 'custom'}
-                    onChange={() => setSelectedAddressId('custom')}
-                    className="accent-[#e31b23]"
-                  />
-                  <span className="text-xs font-bold text-slate-700">Enter a different address</span>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Delivery Address Input */}
-          {(savedAddresses.length === 0 || selectedAddressId === 'custom') && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-                  Delivery Address
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setShowMapPicker(!showMapPicker)}
-                  className="text-xs font-bold text-[#e31b23] hover:underline flex items-center gap-1"
-                >
-                  📍 {showMapPicker ? 'Hide Map' : 'Pick on Map'}
-                </button>
-              </div>
-
-              {/* Quick district buttons */}
-              <div className="flex gap-2 text-[11px]">
-                <span className="text-slate-400 font-medium">Quick spots:</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLat(9.0765);
-                    setLng(7.3986);
-                    setAddressLocal('Central Business District, Abuja');
-                  }}
-                  className="text-[#e31b23] hover:underline font-semibold"
-                >
-                  CBD
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLat(9.0579);
-                    setLng(7.4951);
-                    setAddressLocal('Garki, Abuja');
-                  }}
-                  className="text-[#e31b23] hover:underline font-semibold"
-                >
-                  Garki
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLat(9.082);
-                    setLng(7.439);
-                    setAddressLocal('Wuse 2, Abuja');
-                  }}
-                  className="text-[#e31b23] hover:underline font-semibold"
-                >
-                  Wuse 2
-                </button>
-              </div>
-
-              {/* Interactive OpenStreetMap Leaflet Picker toggle */}
-              {showMapPicker && (
-                <div className="border border-slate-200 rounded-2xl overflow-hidden p-3 bg-slate-50 space-y-2">
-                  <p className="text-xs font-medium text-slate-600">
-                    Click anywhere on the map or tap a district below to set your exact delivery spot:
-                  </p>
-                  <LeafletMapPicker
-                    initialLat={lat || 9.0765}
-                    initialLng={lng || 7.3986}
-                    onLocationSelected={(resLat, resLng, resAddress) => {
-                      setLat(resLat);
-                      setLng(resLng);
-                      setAddressLocal(resAddress);
-                    }}
-                  />
-                </div>
-              )}
-
+          {/* Contact */}
+          <div className="space-y-4">
+            <Field label="Full name" icon={User}>
               <input
                 type="text"
-                placeholder="Street address, building, or area"
-                value={address}
-                onChange={(e) => setAddressLocal(e.target.value)}
+                placeholder="e.g. Adaeze Okonkwo"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
                 disabled={isFormLocked}
-                className="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-900 focus:outline-none focus:border-[#e31b23] focus:ring-2 focus:ring-[#e31b23]/10 disabled:opacity-60 transition-all"
+                className={inputCls}
               />
-            </div>
-          )}
+            </Field>
 
-          {/* Landmark */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-              Landmark
-            </label>
-            <input
-              type="text"
-              placeholder="e.g. Opposite City Park, Beside GTBank"
-              value={landmark}
-              onChange={(e) => setLandmarkLocal(e.target.value)}
-              disabled={isFormLocked}
-              className="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-900 focus:outline-none focus:border-[#e31b23] focus:ring-2 focus:ring-[#e31b23]/10 disabled:opacity-60 transition-all"
-            />
+            <Field label="Phone number" icon={Phone}>
+              <div className="flex gap-2">
+                <input
+                  type="tel"
+                  placeholder="08012345678"
+                  value={phone}
+                  onChange={(e) => {
+                    setPhoneLocal(e.target.value);
+                    if (!session?.token) {
+                      setOtpSent(false);
+                      setOtpVerified(false);
+                      setOtpValue("");
+                    }
+                  }}
+                  disabled={isFormLocked || otpVerified}
+                  className={`${inputCls} flex-1 font-mono`}
+                />
+                {otpVerified ? (
+                  <div className="flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-50 px-4 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                    <BadgeCheck className="h-4 w-4" /> Verified
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleSendOTP}
+                    disabled={otpLoading || isFormLocked}
+                    className="shrink-0 rounded-xl bg-neutral-900 px-4 text-xs font-semibold text-white transition hover:bg-neutral-700 disabled:opacity-50"
+                  >
+                    {otpLoading && !otpSent ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : otpSent ? (
+                      "Resend"
+                    ) : (
+                      "Send code"
+                    )}
+                  </button>
+                )}
+              </div>
+
+              {otpSent && !otpVerified && (
+                <div className="mt-2 space-y-2 rounded-2xl bg-[#e31b23]/5 p-3.5 ring-1 ring-[#e31b23]/15">
+                  <p className="text-xs text-neutral-600">
+                    Enter the code sent to{" "}
+                    <strong className="font-mono">{phone}</strong>
+                    {devOtp && (
+                      <span className="ml-1 font-mono font-bold text-[#e31b23]">
+                        (Dev: {devOtp})
+                      </span>
+                    )}
+                  </p>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="000000"
+                      value={otpValue}
+                      onChange={(e) =>
+                        setOtpValue(e.target.value.replace(/\D/g, ""))
+                      }
+                      disabled={otpLoading || isFormLocked}
+                      className={`${inputCls} flex-1 bg-white text-center font-mono text-base tracking-[0.35em]`}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleVerifyOTP}
+                      disabled={
+                        otpLoading || otpValue.length < 4 || isFormLocked
+                      }
+                      className="shrink-0 rounded-xl bg-[#e31b23] px-5 text-sm font-bold text-white transition hover:bg-[#c9151c] disabled:opacity-50"
+                    >
+                      {otpLoading ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        "Verify"
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {otpError && (
+                <p className="mt-1 text-xs font-medium text-[#e31b23]">
+                  {otpError}
+                </p>
+              )}
+            </Field>
           </div>
 
-          {/* Delivery Note */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1">
-              Delivery Note <span className="text-slate-400 normal-case font-normal">(optional)</span>
-            </label>
-            <textarea
-              placeholder="e.g. Call when outside the gate, extra pepper sauce…"
-              value={note}
-              onChange={(e) => setNoteLocal(e.target.value)}
-              rows={2}
-              disabled={isFormLocked}
-              className="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-900 focus:outline-none focus:border-[#e31b23] focus:ring-2 focus:ring-[#e31b23]/10 disabled:opacity-60 resize-none transition-all"
-            />
-          </div>
+          {/* Delivery */}
+          <div className="space-y-4">
+            {loadingAddresses && (
+              <p className="flex items-center gap-2 text-xs text-neutral-400">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading saved
+                addresses…
+              </p>
+            )}
 
-          {/* Error display */}
+            {savedAddresses.length > 0 && (
+              <Field label="Deliver to" icon={MapPin}>
+                <div className="space-y-2">
+                  {savedAddresses.map((item, idx) => {
+                    const idStr = item.id || String(idx);
+                    const selected = selectedAddressId === idStr;
+                    return (
+                      <button
+                        type="button"
+                        key={idStr}
+                        onClick={() => handleSelectSavedAddress(item)}
+                        className={radioCard(selected)}
+                      >
+                        <span
+                          className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full ring-2 ${selected ? "ring-[#e31b23]" : "ring-neutral-300"}`}
+                        >
+                          {selected && (
+                            <span className="h-2.5 w-2.5 rounded-full bg-[#e31b23]" />
+                          )}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold text-neutral-900">
+                            {item.label || "Saved location"}
+                          </span>
+                          <span className="block truncate text-xs text-neutral-600">
+                            {item.address}
+                          </span>
+                          {item.landmark && (
+                            <span className="block text-xs text-neutral-400">
+                              Near {item.landmark}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAddressId("custom")}
+                    className={radioCard(selectedAddressId === "custom")}
+                  >
+                    <span
+                      className={`grid h-5 w-5 shrink-0 place-items-center rounded-full ring-2 ${selectedAddressId === "custom" ? "ring-[#e31b23]" : "ring-neutral-300"}`}
+                    >
+                      {selectedAddressId === "custom" && (
+                        <span className="h-2.5 w-2.5 rounded-full bg-[#e31b23]" />
+                      )}
+                    </span>
+                    <span className="text-sm font-semibold text-neutral-700">
+                      Use a different address
+                    </span>
+                  </button>
+                </div>
+              </Field>
+            )}
+
+            {(savedAddresses.length === 0 ||
+              selectedAddressId === "custom") && (
+              <Field label="Delivery address" icon={MapPin}>
+                <div className="space-y-3">
+                  <input
+                    type="text"
+                    placeholder="Street, building or area"
+                    value={address}
+                    onChange={(e) => setAddressLocal(e.target.value)}
+                    disabled={isFormLocked}
+                    className={inputCls}
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    {quickSpots.map((s) => (
+                      <button
+                        key={s.label}
+                        type="button"
+                        onClick={() => {
+                          setLat(s.lat);
+                          setLng(s.lng);
+                          setAddressLocal(s.address);
+                        }}
+                        className="rounded-full bg-neutral-100 px-3 py-1.5 text-xs font-semibold text-neutral-700 transition hover:bg-neutral-200"
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setShowMapPicker(!showMapPicker)}
+                      className="ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-[#e31b23] ring-1 ring-[#e31b23]/30 transition hover:bg-[#e31b23]/5"
+                    >
+                      <MapIcon className="h-3.5 w-3.5" />
+                      {showMapPicker ? "Hide map" : "Pick on map"}
+                    </button>
+                  </div>
+
+                  {showMapPicker && (
+                    <div className="space-y-2 overflow-hidden rounded-2xl bg-neutral-50 p-3 ring-1 ring-neutral-200">
+                      <p className="text-xs text-neutral-500">
+                        Tap the map to set your exact delivery spot.
+                      </p>
+                      <LeafletMapPicker
+                        initialLat={lat || 9.0765}
+                        initialLng={lng || 7.3986}
+                        onLocationSelected={(resLat, resLng, resAddress) => {
+                          setLat(resLat);
+                          setLng(resLng);
+                          setAddressLocal(resAddress);
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+              </Field>
+            )}
+
+            <Field label="Landmark" icon={Landmark}>
+              <input
+                type="text"
+                placeholder="e.g. Opposite City Park, beside GTBank"
+                value={landmark}
+                onChange={(e) => setLandmarkLocal(e.target.value)}
+                disabled={isFormLocked}
+                className={inputCls}
+              />
+            </Field>
+
+            <Field label="Note for the rider" icon={StickyNote} hint="Optional">
+              <textarea
+                placeholder="e.g. Call when you reach the gate"
+                value={note}
+                onChange={(e) => setNoteLocal(e.target.value)}
+                rows={2}
+                disabled={isFormLocked}
+                className={`${inputCls} resize-none`}
+              />
+            </Field>
+          </div>
+        </div>
+
+        {/* Sticky footer */}
+        <div className="space-y-3 border-t border-neutral-100 bg-white p-4 sm:p-5">
           {submitError && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-[#e31b23] text-xs font-medium">
-              ⚠️ {submitError}
+            <div className="flex items-start gap-2 rounded-xl bg-red-50 p-3 text-xs font-medium text-[#e31b23] ring-1 ring-red-200">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              {submitError}
             </div>
           )}
 
-          {/* Place & Pay Button */}
           <button
             onClick={handlePlaceOrder}
             disabled={isFormLocked || !otpVerified}
-            className="w-full py-4 rounded-2xl font-black text-base uppercase tracking-wider flex items-center justify-center gap-2 bg-[#e31b23] hover:bg-[#c9151c] text-white disabled:opacity-50 disabled:cursor-not-allowed shadow-xl shadow-red-600/30 transition-all active:scale-[0.98]"
+            className="flex h-14 w-full items-center justify-between rounded-full bg-[#e31b23] px-6 text-sm font-bold text-white shadow-lg shadow-[#e31b23]/25 transition hover:bg-[#c9151c] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {step === 'submitting' ? (
-              <>
-                <svg className="animate-spin w-5 h-5" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-                </svg>
-                <span>Processing Order…</span>
-              </>
+            {isFormLocked ? (
+              <span className="flex w-full items-center justify-center gap-2">
+                <Loader2 className="h-5 w-5 animate-spin" /> Processing order…
+              </span>
             ) : (
               <>
-                <span>💳</span>
-                <span>
-                  Pay {quote ? (quote.grandTotalFormatted || formatPrice(quote.grandTotalKobo)) : ''} via Flutterwave
+                <span className="flex items-center gap-2">
+                  <CreditCard className="h-4 w-4" /> Pay with Flutterwave
                 </span>
+                <span className="font-black tabular-nums">{totalLabel}</span>
               </>
             )}
           </button>
 
-          <p className="text-[11px] text-center text-slate-400 pb-2">
-            🔒 Protected by Flutterwave. 100% safe & encrypted payments.
+          <p className="flex items-center justify-center gap-1.5 text-xs text-neutral-400">
+            {otpVerified ? (
+              <ShieldCheck className="h-3.5 w-3.5" />
+            ) : (
+              <Lock className="h-3.5 w-3.5" />
+            )}
+            {otpVerified
+              ? "Secure, encrypted payment by Flutterwave"
+              : "Verify your phone to continue"}
           </p>
         </div>
       </div>
