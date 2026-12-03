@@ -311,6 +311,7 @@ export interface AuthTokenResponse {
 
 export interface Kitchen {
   id: number | string;
+  code?: string;
   name: string;
   latitude: number;
   longitude: number;
@@ -322,6 +323,37 @@ export interface Kitchen {
   operatorPhone: string;
   active: boolean;
   paused?: boolean;
+  alarmWebhookConfigured?: boolean;
+}
+
+export interface KitchenCreatePayload {
+  name: string;
+  latitude: number;
+  longitude: number;
+  timezone: string;
+  openTime: string;
+  closeTime: string;
+  radiusKm: number;
+  operatorName: string;
+  operatorPhone: string;
+  active: boolean;
+  paused?: boolean;
+  alarmWebhookUrl?: string;
+}
+
+export interface KitchenUpdatePayload {
+  name: string;
+  latitude: number;
+  longitude: number;
+  timezone: string;
+  openTime: string;
+  closeTime: string;
+  radiusKm: number;
+  operatorName: string;
+  operatorPhone: string;
+  active: boolean;
+  paused?: boolean;
+  alarmWebhookUrl?: string;
 }
 
 export interface DeliveryFeeRule {
@@ -345,6 +377,13 @@ export interface ExchangeRate {
   updatedAt: string;
 }
 
+export interface RFCViolation {
+  field?: string;
+  pointer?: string;
+  message?: string;
+  defaultMessage?: string;
+}
+
 export interface RFCProblemDetails {
   type: string;
   title: string;
@@ -354,5 +393,6 @@ export interface RFCProblemDetails {
   code?: string;
   correlationId?: string;
   errors?: Record<string, string[]>;
+  violations?: RFCViolation[];
 }
 
