@@ -396,3 +396,57 @@ export interface RFCProblemDetails {
   violations?: RFCViolation[];
 }
 
+export interface QueuePrice {
+  amountMinor: number;
+  currency: string;
+  formatted: string;
+}
+
+export type QueueDeliveryMode = 'NOW' | 'PRE_ORDER';
+
+export interface QueueOrderModifier {
+  modifierId: string;
+  modifierName: string;
+  quantity: number;
+  unitPrice?: QueuePrice;
+  subtotal?: QueuePrice;
+}
+
+export interface QueueOrderItem {
+  presetId: string;
+  presetName: string;
+  quantity: number;
+  unitPrice?: QueuePrice;
+  subtotal?: QueuePrice;
+  modifiers?: QueueOrderModifier[];
+}
+
+export interface QueueOrder {
+  id: number | string;
+  code: string;
+  status: string;
+  deliveryMode: QueueDeliveryMode;
+  viewOnly: boolean;
+  ageMinutes: number | null;
+  confirmedAt?: string | null;
+  scheduledFor?: string | null;
+  createdAt: string;
+  customerNote?: string | null;
+  kitchenId?: number;
+  kitchenName?: string | null;
+  items: QueueOrderItem[];
+  // Optional fields only if enriched/added in future backend versions
+  customerName?: string | null;
+  customerPhone?: string | null;
+  deliveryAddress?: string | null;
+  deliveryLandmark?: string | null;
+  subtotal?: QueuePrice;
+  deliveryFee?: QueuePrice;
+  total?: QueuePrice;
+}
+
+export interface QueueResponse {
+  orders: QueueOrder[];
+  nextOpeningAt: string | null;
+}
+
