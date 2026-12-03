@@ -1,77 +1,118 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { backendFetch } from '@/lib/backend';
-import { getServerAdminToken } from '@/lib/backend-auth';
+import { createProblemResponse, proxyAdminRequest } from '@/lib/admin-proxy';
 
-function getAdminToken(req: NextRequest): string {
-  return (
-    req.cookies.get('admin_token')?.value ||
-    req.headers.get('authorization')?.replace('Bearer ', '') ||
-    ''
+/**
+ * GET /api/admin/kitchens/[id] — proxies to GET /api/v1/admin/kitchens/{id}
+ */
+export async function GET(
+  req: NextRequest,
+  ctx: RouteContext<'/api/admin/kitchens/[id]'>
+) {
+  const { id } = await ctx.params;
+  const result = await proxyAdminRequest(
+    req,
+    `/admin/kitchens/${encodeURIComponent(id)}`,
+    { method: 'GET' }
   );
-}
 
-export async function GET(req: NextRequest, ctx: RouteContext<'/api/admin/kitchens/[id]'>) {
-  const { id } = await ctx.params;
-  try {
-    const token = getAdminToken(req) || (await getServerAdminToken()) || '';
-    const h: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-    const res = await backendFetch(`/admin/kitchens/${id}`, { method: 'GET' }, h);
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) return NextResponse.json({ detail: data.detail || 'Not found' }, { status: res.status });
-    return NextResponse.json(data);
-  } catch (err: any) {
-    return NextResponse.json({ detail: err.message }, { status: 502 });
+  if (!result.ok) {
+    return result.response;
   }
+
+  return NextResponse.json(result.data);
 }
 
-export async function PUT(req: NextRequest, ctx: RouteContext<'/api/admin/kitchens/[id]'>) {
+/**
+ * PUT /api/admin/kitchens/[id] — proxies to PUT /api/v1/admin/kitchens/{id}
+ */
+export async function PUT(
+  req: NextRequest,
+  ctx: RouteContext<'/api/admin/kitchens/[id]'>
+) {
   const { id } = await ctx.params;
+
+  let body: unknown;
   try {
-    const token = getAdminToken(req) || (await getServerAdminToken()) || '';
-    const h: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-    const body = await req.json();
-    const res = await backendFetch(`/admin/kitchens/${id}`, {
+    body = await req.json();
+  } catch {
+    return createProblemResponse(
+      undefined,
+      400,
+      'Invalid JSON',
+      'Request body must be valid JSON.',
+      req.nextUrl.pathname
+    );
+  }
+
+  const result = await proxyAdminRequest(
+    req,
+    `/admin/kitchens/${encodeURIComponent(id)}`,
+    {
       method: 'PUT',
       body: JSON.stringify(body),
-    }, h);
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) return NextResponse.json({ detail: data.detail || 'Failed to update' }, { status: res.status });
-    return NextResponse.json({ kitchen: data });
-  } catch (err: any) {
-    return NextResponse.json({ detail: err.message }, { status: 502 });
+    }
+  );
+
+  if (!result.ok) {
+    return result.response;
   }
+
+  return NextResponse.json({ kitchen: result.data });
 }
 
-export async function DELETE(req: NextRequest, ctx: RouteContext<'/api/admin/kitchens/[id]'>) {
+/**
+ * DELETE /api/admin/kitchens/[id] — proxies to DELETE /api/v1/admin/kitchens/{id}
+ * Soft-deactivates the kitchen (`active = false`) on the backend.
+ */
+export async function DELETE(
+  req: NextRequest,
+  ctx: RouteContext<'/api/admin/kitchens/[id]'>
+) {
   const { id } = await ctx.params;
-  try {
-    const token = getAdminToken(req) || (await getServerAdminToken()) || '';
-    const h: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-    const res = await backendFetch(`/admin/kitchens/${id}`, { method: 'DELETE' }, h);
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) return NextResponse.json({ detail: data.detail || 'Failed to delete' }, { status: res.status });
-    return NextResponse.json({ success: true });
-  } catch (err: any) {
-    return NextResponse.json({ detail: err.message }, { status: 502 });
+  const result = await proxyAdminRequest(
+    req,
+    `/admin/kitchens/${encodeURIComponent(id)}`,
+    { method: 'DELETE' }
+  );
+
+  if (!result.ok) {
+    return result.response;
   }
+
+  return NextResponse.json({ success: true });
 }
 
-// PATCH /api/admin/kitchens/[id]?paused=true|false — proxies to /admin/kitchens/{id}/pause
-export async function PATCH(req: NextRequest, ctx: RouteContext<'/api/admin/kitchens/[id]'>) {
+/**
+ * PATCH /api/admin/kitchens/[id]?paused=true|false — proxies to
+ * PUT /api/v1/admin/kitchens/{id}/pause?paused=true|false
+ */
+export async function PATCH(
+  req: NextRequest,
+  ctx: RouteContext<'/api/admin/kitchens/[id]'>
+) {
   const { id } = await ctx.params;
-  try {
-    const token = getAdminToken(req) || (await getServerAdminToken()) || '';
-    const h: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-    const { searchParams } = new URL(req.url);
-    const paused = searchParams.get('paused') ?? 'true';
+  const { searchParams } = new URL(req.url);
+  const pausedParam = searchParams.get('paused') ?? 'true';
 
-    const res = await backendFetch(`/admin/kitchens/${id}/pause?paused=${paused}`, {
-      method: 'PUT',
-    }, h);
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) return NextResponse.json({ detail: data.detail || 'Failed to toggle pause' }, { status: res.status });
-    return NextResponse.json(data);
-  } catch (err: any) {
-    return NextResponse.json({ detail: err.message }, { status: 502 });
+  if (pausedParam !== 'true' && pausedParam !== 'false') {
+    return createProblemResponse(
+      undefined,
+      400,
+      'Invalid Query Parameter',
+      'Query parameter "paused" must be "true" or "false".',
+      req.nextUrl.pathname
+    );
   }
+
+  const result = await proxyAdminRequest(
+    req,
+    `/admin/kitchens/${encodeURIComponent(id)}/pause?paused=${pausedParam}`,
+    { method: 'PUT' }
+  );
+
+  if (!result.ok) {
+    return result.response;
+  }
+
+  return NextResponse.json(result.data);
 }
