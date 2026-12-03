@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 export default function RefundPolicyPage() {
   return (
@@ -6,18 +7,18 @@ export default function RefundPolicyPage() {
       {/* Header */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-10">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
-          <a href="/" className="flex items-center gap-2">
+          <Link href="/" className="flex items-center gap-2">
             <div className="w-8 h-8 bg-red-600 rounded-lg flex items-center justify-center text-white font-black text-sm">
               M
             </div>
             <span className="font-black text-slate-900">Meeshaai</span>
-          </a>
-          <a
+          </Link>
+          <Link
             href="/"
             className="text-sm text-slate-600 hover:text-slate-900 font-semibold transition-colors"
           >
             ← Back to Home
-          </a>
+          </Link>
         </div>
       </header>
 

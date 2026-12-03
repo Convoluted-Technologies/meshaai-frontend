@@ -1,8 +1,9 @@
-'use client';
+"use client";
 
-import { useState, useEffect } from 'react';
-import { PresetMeal, SelectedExtra } from '@/lib/types';
-import { useCart } from '@/context/CartContext';
+import { useState, useEffect } from "react";
+import { X, Check, Plus, Minus, ShoppingBag, Sparkles } from "lucide-react";
+import { PresetMeal, SelectedExtra } from "@/lib/types";
+import { useCart } from "@/context/CartContext";
 
 interface Props {
   preset: PresetMeal | null;
@@ -18,195 +19,230 @@ export default function DishDetailModal({ preset, onClose }: Props) {
   useEffect(() => {
     if (!preset) return;
     const existing = cart[preset.id];
-    if (existing) {
-      setQty(existing.qty);
-      setSelectedExtras(existing.extras || []);
-    } else {
-      setQty(1);
-      setSelectedExtras([]);
-    }
+    setQty(existing ? existing.qty : 1);
+    setSelectedExtras(existing?.extras || []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preset]);
+
+  // Close on Escape + lock body scroll
+  useEffect(() => {
+    if (!preset) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [preset, onClose]);
 
   if (!preset) return null;
 
-  const toggleExtra = (extra: { id: string; name: string; priceKobo: number; priceFormatted?: string }) => {
-    setSelectedExtras((prev) => {
-      const idx = prev.findIndex((e) => e.extraId === extra.id);
-      if (idx >= 0) return prev.filter((e) => e.extraId !== extra.id);
-      return [...prev, { extraId: extra.id, name: extra.name, priceKobo: extra.priceKobo, priceFormatted: extra.priceFormatted }];
-    });
+  const toggleExtra = (extra: {
+    id: string;
+    name: string;
+    priceKobo: number;
+    priceFormatted?: string;
+  }) => {
+    setSelectedExtras((prev) =>
+      prev.some((e) => e.extraId === extra.id)
+        ? prev.filter((e) => e.extraId !== extra.id)
+        : [
+            ...prev,
+            {
+              extraId: extra.id,
+              name: extra.name,
+              priceKobo: extra.priceKobo,
+              priceFormatted: extra.priceFormatted,
+            },
+          ],
+    );
   };
 
-  const isExtraSelected = (extraId: string) =>
-    selectedExtras.some((e) => e.extraId === extraId);
+  const isExtraSelected = (id: string) =>
+    selectedExtras.some((e) => e.extraId === id);
 
   const extrasTotalKobo = selectedExtras.reduce((s, e) => s + e.priceKobo, 0);
-  const unitTotal = preset.priceKobo + extrasTotalKobo;
-  const grandTotal = unitTotal * qty;
+  const grandTotal = (preset.priceKobo + extrasTotalKobo) * qty;
 
   const handleAddToCart = () => {
     addToCart(preset.id, qty, selectedExtras);
     onClose();
   };
 
+  const inCart = !!cart[preset.id];
+
   return (
     <>
-      {/* Backdrop */}
       <div
-        className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm animate-fadeIn"
+        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm animate-fadeIn"
         onClick={onClose}
       />
 
-      {/* Modal Panel */}
-      <div className="fixed inset-x-0 bottom-0 z-50 max-h-[92vh] overflow-y-auto rounded-t-3xl bg-white shadow-2xl animate-slideUp md:inset-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-full md:max-w-2xl md:rounded-3xl md:max-h-[88vh]">
-        {/* Hero Image */}
-        <div className="relative h-64 w-full overflow-hidden rounded-t-3xl md:rounded-t-3xl flex-shrink-0">
-          <img
-            src={preset.imageUrl}
-            alt={preset.name}
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-          {/* Close button */}
-          <button
-            onClick={onClose}
-            className="absolute top-4 right-4 w-9 h-9 rounded-full bg-black/50 backdrop-blur-md text-white flex items-center justify-center font-bold text-lg hover:bg-black/70 transition-colors"
-            aria-label="Close"
-          >
-            ×
-          </button>
-          {/* Price badge */}
-          <div className="absolute bottom-4 left-4 bg-white/95 backdrop-blur-md px-3 py-1.5 rounded-xl border border-red-200 font-black text-amber-600 text-sm shadow-md">
-            {preset.priceFormatted || formatPrice(preset.priceKobo)}
-          </div>
-        </div>
-
-        {/* Content */}
-        <div className="p-6 space-y-6">
-          {/* Title & Description */}
-          <div>
-            <h2 className="text-xl font-extrabold text-slate-900 leading-snug">{preset.name}</h2>
-            <p className="text-sm text-slate-500 mt-1 leading-relaxed">{preset.description}</p>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={preset.name}
+        className="fixed inset-x-0 bottom-0 z-50 flex max-h-[92vh] flex-col overflow-hidden rounded-t-[32px] bg-white shadow-2xl animate-slideUp md:inset-auto md:left-1/2 md:top-1/2 md:max-h-[88vh] md:w-full md:max-w-2xl md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-[32px]"
+      >
+        {/* Scrollable body */}
+        <div className="flex-1 overflow-y-auto">
+          <div className="relative h-60 w-full sm:h-72">
+            <img
+              src={preset.imageUrl}
+              alt={preset.name}
+              className="h-full w-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/20" />
+            <button
+              onClick={onClose}
+              aria-label="Close"
+              className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full bg-white/90 text-neutral-800 shadow-md backdrop-blur transition hover:bg-white"
+            >
+              <X className="h-5 w-5" />
+            </button>
           </div>
 
-          {/* What's Included */}
-          <div>
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">
-              ✅ What's Included
-            </h3>
-            <div className="flex flex-wrap gap-2">
-              {preset.components.map((c, i) => (
-                <span
-                  key={i}
-                  className="text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-xl font-semibold"
-                >
-                  {c}
+          <div className="space-y-7 p-6 sm:p-8">
+            <div className="space-y-2">
+              <div className="flex items-start justify-between gap-4">
+                <h2 className="text-2xl font-black leading-tight tracking-tight text-neutral-900">
+                  {preset.name}
+                </h2>
+                <span className="shrink-0 rounded-full bg-[#e31b23]/10 px-3 py-1 text-sm font-black text-[#e31b23]">
+                  {preset.priceFormatted || formatPrice(preset.priceKobo)}
                 </span>
-              ))}
+              </div>
+              <p className="text-sm leading-relaxed text-neutral-500">
+                {preset.description}
+              </p>
             </div>
-          </div>
 
-          {/* Extras */}
-          {preset.extras && preset.extras.length > 0 && (
-            <div>
-              <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">
-                ➕ Extras (Optional Add-ons)
+            {/* What's included */}
+            <div className="space-y-3">
+              <h3 className="text-sm font-bold text-neutral-900">
+                What's included
               </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {preset.extras.map((extra) => {
-                  const selected = isExtraSelected(extra.id);
-                  return (
-                    <button
-                      key={extra.id}
-                      type="button"
-                      onClick={() => toggleExtra(extra)}
-                      className={`flex items-center justify-between px-4 py-3 rounded-2xl border-2 text-left transition-all duration-200 ${
-                        selected
-                          ? 'border-red-500 bg-red-50 shadow-md shadow-red-100'
-                          : 'border-slate-200 bg-slate-50 hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div
-                          className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 transition-all ${
-                            selected ? 'bg-red-500' : 'bg-slate-200'
-                          }`}
-                        >
-                          {selected && (
-                            <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                            </svg>
-                          )}
-                        </div>
+              <div className="flex flex-wrap gap-2">
+                {preset.components.map((c, i) => (
+                  <span
+                    key={i}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    {c}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Extras */}
+            {preset.extras && preset.extras.length > 0 && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="flex items-center gap-1.5 text-sm font-bold text-neutral-900">
+                    <Sparkles className="h-4 w-4 text-[#e31b23]" />
+                    Make it yours
+                  </h3>
+                  <span className="text-xs text-neutral-400">Optional</span>
+                </div>
+                <div className="space-y-2">
+                  {preset.extras.map((extra) => {
+                    const selected = isExtraSelected(extra.id);
+                    return (
+                      <button
+                        key={extra.id}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={selected}
+                        onClick={() => toggleExtra(extra)}
+                        className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left ring-1 transition ${
+                          selected
+                            ? "bg-[#e31b23]/5 ring-2 ring-[#e31b23]"
+                            : "bg-white ring-neutral-200 hover:ring-neutral-300"
+                        }`}
+                      >
                         {extra.imageUrl && (
-                          <img 
-                            src={extra.imageUrl} 
-                            alt={extra.name}
-                            className="w-10 h-10 rounded-lg object-cover flex-shrink-0"
+                          <img
+                            src={extra.imageUrl}
+                            alt=""
+                            className="h-12 w-12 shrink-0 rounded-xl object-cover"
                             onError={(e) => {
-                              // Hide image if it fails to load
-                              e.currentTarget.style.display = 'none';
+                              e.currentTarget.style.display = "none";
                             }}
                           />
                         )}
-                        <span className={`text-xs font-semibold leading-tight ${selected ? 'text-red-700' : 'text-slate-700'}`}>
+                        <span className="min-w-0 flex-1 text-sm font-semibold text-neutral-800">
                           {extra.name}
                         </span>
-                      </div>
-                      <span className={`text-xs font-black ml-2 flex-shrink-0 ${selected ? 'text-red-600' : 'text-slate-500'}`}>
-                        +{extra.priceFormatted || formatPrice(extra.priceKobo)}
-                      </span>
-                    </button>
-                  );
-                })}
+                        <span
+                          className={`text-sm font-bold ${selected ? "text-[#e31b23]" : "text-neutral-500"}`}
+                        >
+                          +
+                          {extra.priceFormatted || formatPrice(extra.priceKobo)}
+                        </span>
+                        <span
+                          className={`grid h-6 w-6 shrink-0 place-items-center rounded-full transition ${
+                            selected
+                              ? "bg-[#e31b23] text-white"
+                              : "bg-neutral-100 text-neutral-300"
+                          }`}
+                        >
+                          {selected ? (
+                            <Check className="h-4 w-4" />
+                          ) : (
+                            <Plus className="h-4 w-4" />
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
+        </div>
 
-          {/* Quantity + Total */}
-          <div className="flex items-center justify-between bg-slate-50 rounded-2xl px-5 py-4 border border-slate-200">
-            <div>
-              <p className="text-xs text-slate-400 font-semibold uppercase tracking-wider">Quantity</p>
-              <div className="flex items-center gap-3 mt-1.5">
-                <button
-                  onClick={() => setQty((q) => Math.max(1, q - 1))}
-                  className="w-8 h-8 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-extrabold flex items-center justify-center shadow-xs transition-all active:scale-90"
-                >
-                  −
-                </button>
-                <span className="w-8 text-center font-black text-slate-900 text-lg tabular-nums">{qty}</span>
-                <button
-                  onClick={() => setQty((q) => q + 1)}
-                  className="w-8 h-8 rounded-xl bg-red-600 hover:bg-red-500 text-white font-extrabold flex items-center justify-center shadow-xs transition-all active:scale-90"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-            <div className="text-right">
-              <p className="text-xs text-slate-400 font-semibold uppercase tracking-wider">Total</p>
-              <p className="text-2xl font-black text-slate-900 mt-0.5">{formatPrice(grandTotal)}</p>
-              {selectedExtras.length > 0 && (
-                <p className="text-[11px] text-red-500 font-semibold mt-0.5">
-                  Incl. {formatPrice(extrasTotalKobo * qty)} extras
-                </p>
-              )}
-            </div>
+        {/* Sticky footer */}
+        <div className="flex items-center gap-3 border-t border-neutral-100 bg-white/95 p-4 backdrop-blur sm:p-5">
+          <div className="flex items-center rounded-full bg-neutral-100 p-1">
+            <button
+              onClick={() => setQty((q) => Math.max(1, q - 1))}
+              aria-label="Decrease quantity"
+              className="grid h-10 w-10 place-items-center rounded-full text-neutral-700 transition hover:bg-white active:scale-90"
+            >
+              <Minus className="h-4 w-4" />
+            </button>
+            <span className="w-8 text-center text-base font-black tabular-nums">
+              {qty}
+            </span>
+            <button
+              onClick={() => setQty((q) => q + 1)}
+              aria-label="Increase quantity"
+              className="grid h-10 w-10 place-items-center rounded-full text-neutral-700 transition hover:bg-white active:scale-90"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
           </div>
 
-          {/* Add to Cart Button */}
           <button
             onClick={handleAddToCart}
             disabled={!preset.isAvailable}
-            className="w-full py-4 rounded-2xl bg-red-600 hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold text-sm uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-red-600/30 transition-all active:scale-[0.98]"
+            className="flex h-14 flex-1 items-center justify-between rounded-full bg-[#e31b23] px-6 text-sm font-bold text-white shadow-lg shadow-[#e31b23]/25 transition hover:bg-[#c9151c] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {preset.isAvailable ? (
               <>
-                <span>🛒</span>
-                <span>Add to Cart — {formatPrice(grandTotal)}</span>
+                <span className="flex items-center gap-2">
+                  <ShoppingBag className="h-4 w-4" />
+                  {inCart ? "Update cart" : "Add to cart"}
+                </span>
+                <span className="font-black tabular-nums">
+                  {formatPrice(grandTotal)}
+                </span>
               </>
             ) : (
-              <span>Currently Sold Out</span>
+              <span className="w-full text-center">Sold out</span>
             )}
           </button>
         </div>

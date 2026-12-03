@@ -1,20 +1,41 @@
-'use client';
+"use client";
 
-import { useCart } from '@/context/CartContext';
-import CheckoutModal from '@/components/CheckoutModal';
-import { useState } from 'react';
-import { usePathname } from 'next/navigation';
-import dynamic from 'next/dynamic';
+import { useState, useEffect } from "react";
+import { usePathname } from "next/navigation";
+import dynamic from "next/dynamic";
+import {
+  ShoppingBag,
+  X,
+  MapPin,
+  MapPinOff,
+  AlertTriangle,
+  Globe,
+  Loader2,
+  Trash2,
+  Plus,
+  Minus,
+  ArrowRight,
+  Pencil,
+  Map as MapIcon,
+  ChefHat,
+  Clock,
+  LocateFixed,
+} from "lucide-react";
+import { useCart } from "@/context/CartContext";
+import CheckoutModal from "@/components/CheckoutModal";
 
-// Dynamically import LeafletMapPicker on client side only (Leaflet requires `window`)
-const LeafletMapPicker = dynamic(() => import('@/components/LeafletMapPicker'), {
-  ssr: false,
-  loading: () => (
-    <div className="p-8 text-center text-xs text-slate-500 bg-slate-50 rounded-3xl border border-slate-200 animate-pulse">
-      🗺️ Loading OpenStreetMap...
-    </div>
-  ),
-});
+// Leaflet requires `window`, so load on the client only
+const LeafletMapPicker = dynamic(
+  () => import("@/components/LeafletMapPicker"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid h-64 animate-pulse place-items-center rounded-2xl bg-neutral-100 text-xs text-neutral-400">
+        Loading map…
+      </div>
+    ),
+  },
+);
 
 export default function CartDrawer() {
   const {
@@ -40,279 +61,356 @@ export default function CartDrawer() {
   const [showMapPicker, setShowMapPicker] = useState(false);
   const pathname = usePathname();
 
-  // Never render cart drawer in admin or ops portals
-  if (pathname?.startsWith('/mshsuper') || pathname?.startsWith('/ops')) {
-    return null;
-  }
+  // Escape to close + lock page scroll while the drawer is open
+  useEffect(() => {
+    if (!isCartOpen) return;
+    const onKey = (e: KeyboardEvent) =>
+      e.key === "Escape" && setIsCartOpen(false);
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [isCartOpen, setIsCartOpen]);
 
+  // Never render cart drawer in admin or ops portals
+  if (pathname?.startsWith("/mshsuper") || pathname?.startsWith("/ops"))
+    return null;
   if (!isCartOpen && !isCheckoutOpen) return null;
 
   const cartEntries = Object.entries(cart).filter(([_, line]) => line.qty > 0);
+  const itemCount = cartEntries.reduce((s, [_, l]) => s + l.qty, 0);
 
-  // Show location banner when attention is needed
-  const showLocationBanner = cartEntries.length > 0 &&
-    ['requesting', 'denied', 'unavailable', 'out_of_zone'].includes(locationStatus);
+  const showLocationBanner =
+    cartEntries.length > 0 &&
+    ["requesting", "denied", "unavailable", "out_of_zone"].includes(
+      locationStatus,
+    );
 
-  const isOutOfZone = locationStatus === 'out_of_zone';
-  const isOperationallyClosed = ['KITCHEN_PAUSED', 'ORDERING_PAUSED'].some(
-    (k) => quoteError.includes(k)
+  const isOutOfZone = locationStatus === "out_of_zone";
+  const isOperationallyClosed = ["KITCHEN_PAUSED", "ORDERING_PAUSED"].some(
+    (k) => quoteError.includes(k),
   );
 
-  // STRICT REQUIREMENT: If location is denied or unavailable, checkout remains disabled
-  // until the user provides coordinates either via GPS or by picking on OpenStreetMap
+  // Checkout stays disabled until we have coordinates (GPS or map pick)
   const hasValidCoordinates = lat !== 0 && lng !== 0;
-  const hasLocationGranted = hasValidCoordinates && (locationStatus === 'granted' || locationStatus === 'out_of_zone');
-  const canCheckout = cartEntries.length > 0 && !isOperationallyClosed && hasLocationGranted;
+  const hasLocationGranted =
+    hasValidCoordinates &&
+    (locationStatus === "granted" || locationStatus === "out_of_zone");
+  const canCheckout =
+    cartEntries.length > 0 && !isOperationallyClosed && hasLocationGranted;
+  const needsLocation =
+    locationStatus === "denied" ||
+    locationStatus === "unavailable" ||
+    !hasValidCoordinates;
 
   function openCheckout() {
     setIsCheckoutOpen(true);
     setIsCartOpen(false);
   }
 
-  function handleMapConfirm(coords: { lat: number; lng: number; address: string }) {
+  function handleMapConfirm(coords: {
+    lat: number;
+    lng: number;
+    address: string;
+  }) {
     setManualLocation(coords.lat, coords.lng, coords.address);
     setShowMapPicker(false);
   }
 
+  const banners = {
+    requesting: {
+      icon: LocateFixed,
+      tone: "bg-amber-50 text-amber-900 ring-amber-200",
+      title: "Finding your location…",
+      body: "Allow location access in your browser so we can price delivery.",
+      action: null,
+    },
+    denied: {
+      icon: MapPinOff,
+      tone: "bg-red-50 text-red-900 ring-red-200",
+      title: "Location access denied",
+      body: "Pick your delivery spot on the map to continue to checkout.",
+      action: "Pick on map",
+    },
+    unavailable: {
+      icon: AlertTriangle,
+      tone: "bg-red-50 text-red-900 ring-red-200",
+      title: "Location unavailable",
+      body: "This device can't share its location. Pick your spot on the map instead.",
+      action: "Open map",
+    },
+    out_of_zone: {
+      icon: Globe,
+      tone: "bg-orange-50 text-orange-900 ring-orange-200",
+      title: "Outside our direct delivery zone",
+      body: "You can still order. Adjust your pin and our team will confirm availability.",
+      action: "Adjust pin",
+    },
+  } as const;
+  const banner = banners[locationStatus as keyof typeof banners];
+
   return (
     <>
-      {/* ── Cart Drawer ──────────────────────────────────────────────────── */}
       {isCartOpen && (
         <div className="fixed inset-0 z-[60] flex justify-end">
-          {/* Backdrop */}
           <div
             onClick={() => setIsCartOpen(false)}
-            className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm"
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm"
           />
 
-          {/* Drawer panel */}
-          <div className="relative z-10 w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col text-slate-900">
-
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Your cart"
+            className="relative z-10 flex h-full w-full max-w-md flex-col bg-white text-neutral-900 shadow-2xl sm:rounded-l-[32px]"
+          >
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-slate-100 px-4 sm:px-6 py-4 flex-shrink-0">
-              <div className="flex items-center gap-2">
-                <span className="text-xl">🛒</span>
-                <h2 className="text-lg font-black text-slate-900">Your Cart</h2>
-                {cartEntries.length > 0 && (
-                  <span className="text-xs bg-[#e31b23] text-white font-bold px-2 py-0.5 rounded-full">
-                    {cartEntries.reduce((s, [_, l]) => s + l.qty, 0)}
-                  </span>
-                )}
+            <div className="flex shrink-0 items-center justify-between px-5 py-4 sm:px-6">
+              <div className="flex items-center gap-3">
+                <div className="grid h-10 w-10 place-items-center rounded-full bg-[#e31b23]/10 text-[#e31b23]">
+                  <ShoppingBag className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-black leading-tight tracking-tight">
+                    Your cart
+                  </h2>
+                  <p className="text-xs text-neutral-500">
+                    {itemCount > 0
+                      ? `${itemCount} item${itemCount === 1 ? "" : "s"}`
+                      : "Nothing here yet"}
+                  </p>
+                </div>
               </div>
               <button
                 onClick={() => setIsCartOpen(false)}
-                className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold flex items-center justify-center text-sm transition-colors"
                 aria-label="Close cart"
+                className="grid h-10 w-10 place-items-center rounded-full bg-neutral-100 text-neutral-600 transition hover:bg-neutral-200"
               >
-                ✕
+                <X className="h-5 w-5" />
               </button>
             </div>
 
             {/* Body */}
-            <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-3">
-
-              {/* Fulfillment Mode Badge */}
+            <div className="flex-1 space-y-4 overflow-y-auto px-5 pb-4 sm:px-6">
               {cartEntries.length > 0 && (
-                <div className="flex items-center justify-between py-1">
-                  {fulfillmentMode === 'NOW' ? (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                      Kitchen Open · Delivering in 30–45 mins
+                <div className="flex items-center justify-between gap-2">
+                  {fulfillmentMode === "NOW" ? (
+                    <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                      Kitchen open, 30–45 min delivery
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                      <span className="w-2 h-2 rounded-full bg-amber-500" />
-                      Pre-Order · Opens at {scheduledTime || '06:00 AM'}
+                    <span className="inline-flex items-center gap-2 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
+                      <Clock className="h-3.5 w-3.5" />
+                      Pre-order, opens at {scheduledTime || "06:00 AM"}
                     </span>
                   )}
-
-                  {hasValidCoordinates && (
-                    <button
-                      onClick={() => setShowMapPicker(true)}
-                      className="text-[11px] font-bold text-[#e31b23] hover:underline"
-                    >
-                      Change Spot 📍
-                    </button>
-                  )}
                 </div>
               )}
 
-              {/* Location banner — only when attention is needed */}
-              {showLocationBanner && !showMapPicker && (() => {
-                const cfg = {
-                  requesting: {
-                    icon: '📍', color: 'bg-amber-50 border-amber-300 text-amber-800',
-                    title: 'Requesting Location…',
-                    body: 'Please allow browser location access so we can calculate delivery.',
-                    action: null,
-                  },
-                  denied: {
-                    icon: '🚫', color: 'bg-red-50 border-red-300 text-red-800',
-                    title: 'Location Permission Denied',
-                    body: 'Location access was denied. Please pick your delivery location on our interactive map to continue to checkout.',
-                    action: { label: '🗺️ Pick Location on Map →', fn: () => setShowMapPicker(true) },
-                  },
-                  unavailable: {
-                    icon: '⚠️', color: 'bg-red-50 border-red-300 text-red-800',
-                    title: 'Location Unavailable',
-                    body: 'GPS is not available on this device. Please select your spot on the map below.',
-                    action: { label: '🗺️ Open Map Picker →', fn: () => setShowMapPicker(true) },
-                  },
-                  out_of_zone: {
-                    icon: '🌍', color: 'bg-orange-50 border-orange-300 text-orange-800',
-                    title: 'Outside Direct Delivery Zone',
-                    body: 'You can still place your order! Pick your location on the map and our team will verify availability.',
-                    action: { label: '🗺️ Adjust Pin on Map →', fn: () => setShowMapPicker(true) },
-                  },
-                } as const;
-                const c = cfg[locationStatus as keyof typeof cfg];
-                if (!c) return null;
-                return (
-                  <div className={`rounded-2xl border-2 p-4 ${c.color} shadow-xs`}>
-                    <div className="flex items-start gap-3">
-                      <span className="text-xl shrink-0 mt-0.5">{c.icon}</span>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-black mb-1">{c.title}</p>
-                        <p className="text-xs leading-relaxed opacity-90">{c.body}</p>
-                        {c.action && (
-                          <button
-                            onClick={c.action.fn}
-                            className="text-xs font-black underline mt-2 text-[#e31b23] hover:opacity-80 transition-opacity block"
-                          >
-                            {c.action.label}
-                          </button>
-                        )}
-                      </div>
-                    </div>
+              {showLocationBanner && !showMapPicker && banner && (
+                <div
+                  className={`flex items-start gap-3 rounded-2xl p-4 ring-1 ${banner.tone}`}
+                >
+                  <banner.icon className="mt-0.5 h-5 w-5 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold">{banner.title}</p>
+                    <p className="mt-0.5 text-xs leading-relaxed opacity-80">
+                      {banner.body}
+                    </p>
+                    {banner.action && (
+                      <button
+                        onClick={() => setShowMapPicker(true)}
+                        className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-[#e31b23] shadow-sm transition hover:bg-neutral-50"
+                      >
+                        <MapIcon className="h-3.5 w-3.5" />
+                        {banner.action}
+                      </button>
+                    )}
                   </div>
-                );
-              })()}
-
-              {/* Interactive OpenStreetMap Leaflet Picker */}
-              {showMapPicker && (
-                <div className="space-y-2">
-                  <LeafletMapPicker
-                    initialLat={lat || 9.0765}
-                    initialLng={lng || 7.3986}
-                    onConfirm={handleMapConfirm}
-                    onCancel={() => setShowMapPicker(false)}
-                  />
                 </div>
               )}
 
-              {/* Location indicator when granted */}
-              {hasLocationGranted && !showMapPicker && cartEntries.length > 0 && (
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-base">📍</span>
-                    <div className="truncate">
-                      <p className="font-extrabold text-slate-800 truncate">
-                        {address || 'Location Confirmed'}
+              {showMapPicker && (
+                <LeafletMapPicker
+                  initialLat={lat || 9.0765}
+                  initialLng={lng || 7.3986}
+                  onConfirm={handleMapConfirm}
+                  onCancel={() => setShowMapPicker(false)}
+                />
+              )}
+
+              {hasLocationGranted &&
+                !showMapPicker &&
+                cartEntries.length > 0 && (
+                  <div className="flex items-center gap-3 rounded-2xl bg-neutral-50 p-3.5 ring-1 ring-neutral-200/70">
+                    <MapPin className="h-5 w-5 shrink-0 text-[#e31b23]" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold">
+                        {address || "Location confirmed"}
                       </p>
-                      <p className="text-[10px] text-slate-400 font-mono">
+                      <p className="font-mono text-[11px] text-neutral-400">
                         {lat.toFixed(4)}, {lng.toFixed(4)}
                       </p>
                     </div>
+                    <button
+                      onClick={() => setShowMapPicker(true)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-[#e31b23] ring-1 ring-neutral-200 transition hover:bg-neutral-50"
+                    >
+                      <Pencil className="h-3 w-3" /> Change
+                    </button>
                   </div>
-                  <button
-                    onClick={() => setShowMapPicker(true)}
-                    className="shrink-0 px-2.5 py-1 text-[11px] font-bold text-[#e31b23] bg-red-50 hover:bg-red-100 rounded-lg transition-colors"
-                  >
-                    Edit Map
-                  </button>
-                </div>
-              )}
+                )}
 
               {cartEntries.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full text-center space-y-4 py-16">
-                  <span className="text-5xl">🍳</span>
-                  <p className="font-extrabold text-slate-800 text-base">Your cart is empty</p>
-                  <p className="text-xs text-slate-500 max-w-xs">
-                    Explore our Signature Specials and tap any dish to customise & add to cart.
-                  </p>
+                <div className="flex h-full flex-col items-center justify-center gap-4 py-20 text-center">
+                  <div className="grid h-16 w-16 place-items-center rounded-full bg-neutral-100">
+                    <ChefHat className="h-7 w-7 text-neutral-400" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-base font-bold">Your cart is empty</p>
+                    <p className="mx-auto max-w-xs text-sm text-neutral-500">
+                      Tap any dish on the menu to customise it and add it here.
+                    </p>
+                  </div>
                   <button
                     onClick={() => setIsCartOpen(false)}
-                    className="mt-2 px-5 py-2.5 bg-white border border-slate-300 hover:border-[#e31b23] text-[#e31b23] font-bold text-xs rounded-xl transition-all"
+                    className="rounded-full bg-neutral-900 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-neutral-700"
                   >
-                    Browse Menu ↓
+                    Browse the menu
                   </button>
                 </div>
               ) : (
                 <>
-                  {cartEntries.map(([presetId, line]) => {
-                    const preset = presets.find((p) => p.id === presetId);
-                    if (!preset) return null;
-                    const extrasTotal = line.extras.reduce((s, e) => s + e.priceKobo, 0);
-                    const unitTotal = preset.priceKobo + extrasTotal;
+                  <ul className="space-y-3">
+                    {cartEntries.map(([presetId, line]) => {
+                      const preset = presets.find((p) => p.id === presetId);
+                      if (!preset) return null;
+                      const extrasTotal = line.extras.reduce(
+                        (s, e) => s + e.priceKobo,
+                        0,
+                      );
+                      const unitTotal = preset.priceKobo + extrasTotal;
 
-                    return (
-                      <div key={presetId} className="bg-slate-50 rounded-2xl border border-slate-200 overflow-hidden">
-                        <div className="flex gap-3 p-3">
-                          <img src={preset.imageUrl} alt={preset.name} className="w-16 h-16 rounded-xl object-cover flex-shrink-0" />
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-extrabold text-slate-900 leading-tight line-clamp-1">{preset.name}</p>
-                            <p className="text-xs text-slate-500 mt-0.5">{formatPrice(unitTotal)} each</p>
-                            {line.extras.length > 0 && (
-                              <div className="mt-1 space-y-0.5">
-                                {line.extras.map((ex, i) => (
-                                  <p key={i} className="text-[11px] text-[#e31b23] font-medium">+ {ex.name}</p>
-                                ))}
+                      return (
+                        <li
+                          key={presetId}
+                          className="flex gap-3 rounded-2xl bg-white p-3 ring-1 ring-neutral-200"
+                        >
+                          <img
+                            src={preset.imageUrl}
+                            alt={preset.name}
+                            className="h-20 w-20 shrink-0 rounded-xl object-cover"
+                          />
+                          <div className="flex min-w-0 flex-1 flex-col">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="line-clamp-1 text-sm font-bold">
+                                  {preset.name}
+                                </p>
+                                <p className="text-xs text-neutral-500">
+                                  {formatPrice(unitTotal)} each
+                                </p>
                               </div>
+                              <button
+                                onClick={() => removeFromCart(presetId)}
+                                aria-label={`Remove ${preset.name}`}
+                                className="rounded-full p-1.5 text-neutral-300 transition hover:bg-red-50 hover:text-[#e31b23]"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+
+                            {line.extras.length > 0 && (
+                              <p className="mt-1 line-clamp-2 text-[11px] text-neutral-500">
+                                {line.extras
+                                  .map((ex) => `+ ${ex.name}`)
+                                  .join(", ")}
+                              </p>
                             )}
-                          </div>
-                        </div>
-                        <div className="flex items-center justify-between px-3 pb-3">
-                          <button onClick={() => removeFromCart(presetId)} className="text-[11px] text-slate-400 hover:text-red-500 font-semibold transition-colors">
-                            Remove
-                          </button>
-                          <div className="flex items-center gap-2">
-                            <button onClick={() => updateQuantity(presetId, -1)} className="w-7 h-7 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-extrabold flex items-center justify-center text-sm">−</button>
-                            <span className="w-6 text-center font-black text-slate-900 tabular-nums">{line.qty}</span>
-                            <button onClick={() => updateQuantity(presetId, 1)} className="w-7 h-7 rounded-lg bg-[#e31b23] hover:bg-[#c9151c] text-white font-extrabold flex items-center justify-center text-sm">+</button>
-                            <span className="text-xs font-black text-slate-900 ml-1 font-mono">{formatPrice(unitTotal * line.qty)}</span>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
 
-                  {/* Operational error */}
+                            <div className="mt-auto flex items-center justify-between pt-2">
+                              <div className="flex items-center rounded-full bg-neutral-100 p-0.5">
+                                <button
+                                  onClick={() => updateQuantity(presetId, -1)}
+                                  aria-label="Decrease quantity"
+                                  className="grid h-7 w-7 place-items-center rounded-full text-neutral-700 transition hover:bg-white active:scale-90"
+                                >
+                                  <Minus className="h-3.5 w-3.5" />
+                                </button>
+                                <span className="w-6 text-center text-sm font-black tabular-nums">
+                                  {line.qty}
+                                </span>
+                                <button
+                                  onClick={() => updateQuantity(presetId, 1)}
+                                  aria-label="Increase quantity"
+                                  className="grid h-7 w-7 place-items-center rounded-full text-neutral-700 transition hover:bg-white active:scale-90"
+                                >
+                                  <Plus className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                              <span className="text-sm font-black tabular-nums">
+                                {formatPrice(unitTotal * line.qty)}
+                              </span>
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
                   {isOperationallyClosed && quoteError && (
-                    <div className="p-3.5 rounded-2xl border bg-red-50 border-red-200 text-red-700 text-xs font-medium leading-relaxed">
-                      ⚠️ {quoteError}
+                    <div className="flex items-start gap-2 rounded-2xl bg-red-50 p-3.5 text-xs font-medium leading-relaxed text-red-700 ring-1 ring-red-200">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                      {quoteError}
                     </div>
                   )}
 
-                  {/* Out of zone info */}
                   {isOutOfZone && quoteError && (
-                    <div className="p-3.5 rounded-2xl border bg-orange-50 border-orange-200 text-orange-700 text-xs font-medium leading-relaxed">
-                      🚫 {quoteError}
+                    <div className="flex items-start gap-2 rounded-2xl bg-orange-50 p-3.5 text-xs font-medium leading-relaxed text-orange-700 ring-1 ring-orange-200">
+                      <Globe className="mt-0.5 h-4 w-4 shrink-0" />
+                      {quoteError}
                     </div>
                   )}
 
-                  {/* Totals */}
                   {quote && (
-                    <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 space-y-2 text-xs">
-                      <div className="flex justify-between text-slate-500">
-                        <span>Subtotal</span>
-                        <span className="font-mono">{quote.subtotalFormatted || formatPrice(quote.subtotalKobo)}</span>
+                    <dl className="space-y-2.5 rounded-2xl bg-neutral-50 p-4 text-sm ring-1 ring-neutral-200/70">
+                      <div className="flex justify-between text-neutral-500">
+                        <dt>Subtotal</dt>
+                        <dd className="tabular-nums">
+                          {quote.subtotalFormatted ||
+                            formatPrice(quote.subtotalKobo)}
+                        </dd>
                       </div>
-                      <div className="flex justify-between text-slate-500">
-                        <span>Delivery{quote.deliveryDistanceKm ? ` (${quote.deliveryDistanceKm} km)` : ''}</span>
-                        <span className="font-mono">{quote.deliveryFeeFormatted || formatPrice(quote.deliveryFeeKobo)}</span>
+                      <div className="flex justify-between text-neutral-500">
+                        <dt>
+                          Delivery
+                          {quote.deliveryDistanceKm
+                            ? ` (${quote.deliveryDistanceKm} km)`
+                            : ""}
+                        </dt>
+                        <dd className="tabular-nums">
+                          {quote.deliveryFeeFormatted ||
+                            formatPrice(quote.deliveryFeeKobo)}
+                        </dd>
                       </div>
-                      <div className="flex justify-between font-black text-slate-900 text-sm pt-2 border-t border-slate-200">
-                        <span>Total</span>
-                        <span className="font-mono text-[#e31b23]">{quote.grandTotalFormatted || formatPrice(quote.grandTotalKobo)}</span>
+                      <div className="flex justify-between border-t border-neutral-200 pt-2.5 text-base font-black">
+                        <dt>Total</dt>
+                        <dd className="tabular-nums text-[#e31b23]">
+                          {quote.grandTotalFormatted ||
+                            formatPrice(quote.grandTotalKobo)}
+                        </dd>
                       </div>
-                    </div>
+                    </dl>
                   )}
 
-                  {/* Quote calculating */}
                   {!quote && !quoteError && hasLocationGranted && (
-                    <div className="flex items-center gap-2 text-xs text-slate-400 py-1">
-                      <span className="animate-pulse text-sm">⏳</span>
-                      <span>Calculating delivery quote...</span>
+                    <div className="flex items-center gap-2 py-1 text-xs text-neutral-400">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Calculating delivery fee…
                     </div>
                   )}
                 </>
@@ -321,41 +419,44 @@ export default function CartDrawer() {
 
             {/* Footer */}
             {cartEntries.length > 0 && (
-              <div className="px-4 sm:px-6 py-4 border-t border-slate-100 flex-shrink-0 space-y-2">
-                {/* Checkout Button: STRICTLY DISABLED when location is denied or missing */}
+              <div className="shrink-0 space-y-2.5 border-t border-neutral-100 bg-white p-4 sm:p-5">
                 <button
-                  onClick={openCheckout}
-                  disabled={!canCheckout}
-                  className="w-full py-4 font-black rounded-2xl text-sm sm:text-base uppercase tracking-wider flex items-center justify-center gap-2 bg-[#e31b23] hover:bg-[#c9151c] disabled:opacity-40 disabled:cursor-not-allowed text-white shadow-xl shadow-red-600/30 transition-all cursor-pointer"
+                  onClick={
+                    needsLocation ? () => setShowMapPicker(true) : openCheckout
+                  }
+                  disabled={needsLocation ? false : !canCheckout}
+                  className="flex h-14 w-full items-center justify-between rounded-full bg-[#e31b23] px-6 text-sm font-bold text-white shadow-lg shadow-[#e31b23]/25 transition hover:bg-[#c9151c] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  {locationStatus === 'denied' || locationStatus === 'unavailable' || !hasValidCoordinates
-                    ? '📍 Pick Location on Map to Checkout'
-                    : isOutOfZone
-                      ? '📍 Continue to Checkout'
-                      : quote
-                        ? `Checkout · ${formatPrice(quote.grandTotalKobo)} →`
-                        : 'Checkout →'}
+                  {needsLocation ? (
+                    <span className="flex w-full items-center justify-center gap-2">
+                      <MapPin className="h-4 w-4" /> Set delivery location
+                    </span>
+                  ) : (
+                    <>
+                      <span>
+                        {isOutOfZone ? "Continue to checkout" : "Checkout"}
+                      </span>
+                      <span className="flex items-center gap-2 font-black tabular-nums">
+                        {quote && !isOutOfZone
+                          ? formatPrice(quote.grandTotalKobo)
+                          : null}
+                        <ArrowRight className="h-4 w-4" />
+                      </span>
+                    </>
+                  )}
                 </button>
 
-                {/* Clear Location Required Notice when denied */}
-                {(!hasValidCoordinates || locationStatus === 'denied' || locationStatus === 'unavailable') && (
-                  <div className="text-center text-[11px] text-red-600 font-semibold space-y-1">
-                    <p>⚠️ Delivery location is required before checkout.</p>
-                    <button
-                      onClick={() => setShowMapPicker(true)}
-                      className="text-[#e31b23] font-black underline hover:opacity-80 transition-opacity"
-                    >
-                      Tap to open OpenStreetMap →
-                    </button>
-                  </div>
+                {needsLocation && (
+                  <p className="text-center text-xs text-neutral-500">
+                    We need a delivery location before you can check out.
+                  </p>
                 )}
               </div>
             )}
-          </div>
+          </aside>
         </div>
       )}
 
-      {/* ── Checkout Modal ── */}
       {isCheckoutOpen && (
         <CheckoutModal
           onClose={() => setIsCheckoutOpen(false)}
