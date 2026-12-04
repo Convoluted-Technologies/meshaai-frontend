@@ -1,17 +1,51 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { backendFetch } from '@/lib/backend';
+import { createProblemResponse, type ProxyProblemPayload } from '@/lib/admin-proxy';
+import {
+  mapAdminSessionUser,
+  parseJsonSafe,
+  setAdminAuthCookies,
+  type BackendAdminAuthResponse,
+} from '@/lib/admin-cookies';
 
+interface LoginRequestBody {
+  email?: string;
+  username?: string;
+  password?: string;
+}
+
+/**
+ * POST /api/auth/login
+ * Authenticates an Admin or Kitchen OPS user against `POST /api/v1/admin/auth/login`,
+ * stores `accessToken` and `refreshToken` exclusively in `httpOnly` cookies,
+ * and returns only non-sensitive user metadata to the browser.
+ */
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    // Accept either { email, password } (contract section 4.1) or legacy { username, password }
-    const { email, username, password } = body;
-    const loginId = email || username;
+    let body: LoginRequestBody;
+    try {
+      body = (await req.json()) as LoginRequestBody;
+    } catch {
+      return createProblemResponse(
+        { code: 'INVALID_REQUEST_BODY' },
+        400,
+        'Invalid Request Body',
+        'Request body must be valid JSON.',
+        '/api/auth/login'
+      );
+    }
+
+    // Accept either { email, password } or legacy { username, password }
+    const loginId = (body.email || body.username || '').trim();
+    const password = body.password || '';
 
     if (!loginId || !password) {
-      return NextResponse.json(
-        { title: 'Missing Credentials', detail: 'Email and password are required for admin login.' },
-        { status: 400 }
+      return createProblemResponse(
+        { code: 'MISSING_CREDENTIALS' },
+        400,
+        'Missing Credentials',
+        'Email and password are required for admin login.',
+        '/api/auth/login'
       );
     }
 
@@ -20,43 +54,50 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({ email: loginId, password }),
     });
 
-    const data = await res.json();
+    const raw = await parseJsonSafe(res);
     if (!res.ok) {
-      return NextResponse.json(
-        { title: 'Authentication Failed', detail: data?.message || data?.detail || 'Invalid admin credentials.' },
-        { status: res.status }
+      return createProblemResponse(
+        raw as ProxyProblemPayload,
+        res.status,
+        'Authentication Failed',
+        'Invalid admin credentials.',
+        '/api/auth/login'
       );
     }
 
-    // Backend returns AdminAuthResponse: { accessToken, tokenType, expiresInSeconds, admin: { id, email, fullName, role } }
-    const token = data.accessToken || data.token || '';
-    const admin = data.admin || {};
+    const auth = raw as BackendAdminAuthResponse;
+    const accessToken = (auth.accessToken || auth.token || '').trim();
+    if (!accessToken) {
+      return createProblemResponse(
+        undefined,
+        502,
+        'Login Error',
+        'Authentication service did not return a valid session token.',
+        '/api/auth/login'
+      );
+    }
 
+    const user = mapAdminSessionUser(auth, loginId);
+
+    // Deliberately omit raw JWTs from the response body; tokens live in httpOnly cookies
     const response = NextResponse.json({
       success: true,
-      user: {
-        id: admin.id || data.adminId || '',
-        username: admin.fullName || admin.email || loginId,
-        email: admin.email || loginId,
-        role: admin.role || data.role || 'ADMIN',
-        kitchenId: admin.kitchenId || null,
-        token,
-      },
-      token,
+      user,
     });
 
-    // Set cookie for browser session
-    response.cookies.set('admin_token', token, {
-      httpOnly: true,
-      path: '/',
-      maxAge: 86400, // 24 hours
-    });
-
+    setAdminAuthCookies(response, auth);
     return response;
-  } catch (err: any) {
-    return NextResponse.json(
-      { title: 'Login Error', detail: err.message || 'Error authenticating admin' },
-      { status: 502 }
+  } catch (err: unknown) {
+    const detail =
+      err instanceof Error && err.message
+        ? err.message
+        : 'Error authenticating admin.';
+    return createProblemResponse(
+      undefined,
+      502,
+      'Login Error',
+      detail,
+      '/api/auth/login'
     );
   }
 }

@@ -11,6 +11,7 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
+import { adminFetch } from "@/lib/adminFetch";
 import { resolveErrorMessage } from "@/lib/errorCodes";
 import type {
   Kitchen,
@@ -24,7 +25,6 @@ export interface KitchensTabProps {
   kitchens: Kitchen[];
   loading: boolean;
   error: string | null;
-  authHeaders: () => HeadersInit;
   onRefresh: () => Promise<void>;
 }
 
@@ -95,7 +95,6 @@ export function KitchensTab({
   kitchens,
   loading,
   error,
-  authHeaders,
   onRefresh,
 }: KitchensTabProps) {
   const [drawerState, setDrawerState] = useState<DrawerState>({ open: false });
@@ -135,13 +134,13 @@ export function KitchensTab({
     const isEdit = kitchenId !== undefined;
 
     try {
-      const res = await fetch(
+      const res = await adminFetch(
         isEdit
           ? `/api/admin/kitchens/${encodeURIComponent(String(kitchenId))}`
           : "/api/admin/kitchens",
         {
           method: isEdit ? "PUT" : "POST",
-          headers: authHeaders(),
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         }
       );
@@ -182,11 +181,10 @@ export function KitchensTab({
     setActionError(null);
 
     try {
-      const res = await fetch(
+      const res = await adminFetch(
         `/api/admin/kitchens/${encodeURIComponent(String(kitchen.id))}?paused=${nextPaused}`,
         {
           method: "PATCH",
-          headers: authHeaders(),
         }
       );
 
@@ -220,11 +218,10 @@ export function KitchensTab({
     setDeactivateError(null);
 
     try {
-      const res = await fetch(
+      const res = await adminFetch(
         `/api/admin/kitchens/${encodeURIComponent(String(deactivateTarget.id))}`,
         {
           method: "DELETE",
-          headers: authHeaders(),
         }
       );
 

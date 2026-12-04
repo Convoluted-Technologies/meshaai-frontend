@@ -451,3 +451,18 @@ export interface QueueResponse {
   nextOpeningAt: string | null;
 }
 
+// ─── Admin & Kitchen OPS Session Metadata (non-sensitive; JWTs live in httpOnly cookies) ─
+export interface AdminSessionUser {
+  id: number | string;
+  username: string;
+  email: string;
+  role: string;
+  kitchenId: number | null;
+}
+
+export interface AdminAuthRefreshResponse {
+  success: true;
+  admin: AdminSessionUser;
+}
+
+
