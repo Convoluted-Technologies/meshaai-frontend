@@ -37,6 +37,12 @@ const ERROR_MESSAGES: Record<string, string> = {
   INVALID_EXCHANGE_RATE:    'Foreign currency exchange rate unavailable for this checkout.',
   INVALID_CURRENCY:         'Invalid currency code. Please select a valid 3-letter currency code (e.g. NGN, USD).',
 
+  // Riders & Delivery Fulfilment
+  RIDER_LIMIT_REACHED:      'This kitchen has reached its maximum number of active riders. Contact an admin if you need the limit increased.',
+  RIDER_ON_TRANSIT:         'This rider is currently delivering an order. They must complete or cancel the delivery before they can be deactivated.',
+  ORDER_TAKEN:              'Another rider just picked up this order.',
+  NOT_AT_CUSTOMER_LOCATION: 'You appear to be more than 100m from the delivery pin. Move closer to the customer and try again.',
+
   // Session
   SESSION_EXPIRED:          'Your session has expired. Please log in again.',
   SESSION_REVOKED:          'Your session has expired. Please log in again.',
