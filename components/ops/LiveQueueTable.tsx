@@ -331,6 +331,10 @@ export function LiveQueueTable({
                             {isUpdating ? "Updating…" : transitionLabel}
                           </span>
                         </button>
+                      ) : order.status === "PREPARING" ? (
+                        <span className="inline-flex items-center text-[11px] font-medium px-2.5 py-1 rounded-lg bg-slate-800/80 text-slate-300 border border-slate-700/80 whitespace-nowrap">
+                          Ready for rider pickup
+                        </span>
                       ) : (
                         <span className="text-[11px] text-slate-600 italic">
                           No action
