@@ -357,20 +357,40 @@ export interface KitchenUpdatePayload {
   alarmWebhookUrl?: string;
 }
 
+export type DeliveryFeeRuleType = 'DISTANCE_BAND' | 'FREE_WINDOW';
+
 export interface DeliveryFeeRule {
-  id?: number | string;
+  id: number;
   name: string;
-  type: 'DISTANCE_BAND' | 'FREE_WINDOW';
+  ruleType: DeliveryFeeRuleType;
   priority: number;
-  minDistanceKm?: number;
-  maxDistanceKm?: number;
-  feeAmount: number;
+  minDistanceKm?: number | null;
+  maxDistanceKm?: number | null;
+  amountMinor?: number | null;
   currency: string;
-  kitchenId: number | string;
-  windowStart?: string;
-  windowEnd?: string;
+  startTimeUtc?: string | null;
+  endTimeUtc?: string | null;
+  kitchenId?: number | null;
+  active: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface DeliveryFeeRuleCreatePayload {
+  name: string;
+  ruleType: DeliveryFeeRuleType;
+  priority?: number;
+  minDistanceKm?: number | null;
+  maxDistanceKm?: number | null;
+  amountMinor?: number | null;
+  currency?: string;
+  startTimeUtc?: string | null;
+  endTimeUtc?: string | null;
+  kitchenId?: number | null;
   active?: boolean;
 }
+
+export type DeliveryFeeRuleUpdatePayload = DeliveryFeeRuleCreatePayload;
 
 export interface ExchangeRate {
   currency: string;

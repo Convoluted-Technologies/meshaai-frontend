@@ -320,7 +320,28 @@ export default function OpsDashboard() {
         );
         return;
       }
-      setKitchen((k) => (k ? { ...k, paused: newPaused } : k));
+
+      // Reconcile kitchen state directly from the live KitchenDto returned by the backend
+      const returnedKitchen =
+        isRecord(data) && ("id" in data || "name" in data || "paused" in data)
+          ? (data as Partial<Kitchen>)
+          : isRecord(data) && isRecord(data.kitchen)
+            ? (data.kitchen as Partial<Kitchen>)
+            : null;
+
+      setKitchen((prev) => {
+        if (
+          returnedKitchen &&
+          "id" in returnedKitchen &&
+          "name" in returnedKitchen
+        ) {
+          return { ...(prev ?? ({} as Kitchen)), ...returnedKitchen } as Kitchen;
+        }
+        if (prev && returnedKitchen) {
+          return { ...prev, ...returnedKitchen };
+        }
+        return prev ? { ...prev, paused: newPaused } : prev;
+      });
     } catch {
       setActionError(
         "Network error while updating kitchen status. Please try again."

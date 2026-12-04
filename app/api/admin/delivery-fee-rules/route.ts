@@ -1,69 +1,80 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { backendFetch, APIError } from '@/lib/api/backendClient';
+import {
+  createProblemResponse,
+  proxyAdminRequest,
+  resolveAdminToken,
+} from '@/lib/admin-proxy';
 
-export async function GET(req: NextRequest) {
-  try {
-    const data = await backendFetch('/api/v1/admin/delivery-fee-rules', {
-      method: 'GET',
-    });
-    return NextResponse.json({ rules: data.rules || data.content || data || [] });
-  } catch (err: any) {
-    if (err instanceof APIError) {
-      return NextResponse.json(err.problem, { status: err.status });
-    }
-    // Fallback default sample fee rules for local demo
-    return NextResponse.json({
-      rules: [
-        {
-          id: 1,
-          name: 'Abuja Wuse Tier 1 (0-3km)',
-          type: 'DISTANCE_BAND',
-          priority: 10,
-          minDistanceKm: 0.0,
-          maxDistanceKm: 3.0,
-          feeAmount: 50000,
-          currency: 'NGN',
-          kitchenId: 1,
-        },
-        {
-          id: 2,
-          name: 'Abuja Wuse Tier 2 (3-7km)',
-          type: 'DISTANCE_BAND',
-          priority: 10,
-          minDistanceKm: 3.0,
-          maxDistanceKm: 7.0,
-          feeAmount: 80000,
-          currency: 'NGN',
-          kitchenId: 1,
-        },
-        {
-          id: 3,
-          name: 'Sunday Lunch Free Delivery Promo',
-          type: 'FREE_WINDOW',
-          priority: 100,
-          windowStart: '2026-10-04T12:00:00Z',
-          windowEnd: '2026-10-04T15:00:00Z',
-          feeAmount: 0,
-          currency: 'NGN',
-          kitchenId: 1,
-        },
-      ],
-    });
+/**
+ * Normalizes backend list payloads (`DeliveryFeeRuleDto[]`, `{ content: [...] }`,
+ * or `{ rules: [...] }`) into a consistent array without fabricating mock rules.
+ */
+function extractRulesArray(data: unknown): unknown[] {
+  if (Array.isArray(data)) {
+    return data;
   }
+  if (data && typeof data === 'object') {
+    const obj = data as Record<string, unknown>;
+    if (Array.isArray(obj.rules)) return obj.rules;
+    if (Array.isArray(obj.content)) return obj.content;
+  }
+  return [];
 }
 
-export async function POST(req: NextRequest) {
-  try {
-    const body = await req.json();
-    const data = await backendFetch('/api/v1/admin/delivery-fee-rules', {
-      method: 'POST',
-      body: JSON.stringify(body),
-    });
-    return NextResponse.json({ rule: data.rule || data });
-  } catch (err: any) {
-    if (err instanceof APIError) {
-      return NextResponse.json(err.problem, { status: err.status });
-    }
-    return NextResponse.json({ title: 'Failed to create fee rule', detail: err.message, status: 400 }, { status: 400 });
+/**
+ * GET /api/admin/delivery-fee-rules — proxies to GET /api/v1/admin/delivery-fee-rules
+ */
+export async function GET(req: NextRequest) {
+  const result = await proxyAdminRequest(req, '/admin/delivery-fee-rules', {
+    method: 'GET',
+  });
+
+  if (!result.ok) {
+    return result.response;
   }
+
+  return NextResponse.json({ rules: extractRulesArray(result.data) });
+}
+
+/**
+ * POST /api/admin/delivery-fee-rules — proxies to POST /api/v1/admin/delivery-fee-rules
+ */
+export async function POST(req: NextRequest) {
+  const token = await resolveAdminToken(req);
+  if (!token) {
+    return createProblemResponse(
+      { code: 'UNAUTHORIZED' },
+      401,
+      'Unauthorized',
+      'Authentication required to access this admin endpoint.',
+      req.nextUrl.pathname
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return createProblemResponse(
+      undefined,
+      400,
+      'Invalid JSON',
+      'Request body must be valid JSON.',
+      req.nextUrl.pathname
+    );
+  }
+
+  const result = await proxyAdminRequest(req, '/admin/delivery-fee-rules', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
+  if (!result.ok) {
+    return result.response;
+  }
+
+  return NextResponse.json(
+    { rule: result.data },
+    { status: result.status === 201 ? 201 : 200 }
+  );
 }
