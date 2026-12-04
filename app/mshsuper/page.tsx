@@ -27,6 +27,7 @@ import {
   getOrderStatusBadgeClass,
 } from "@/lib/orderStatus";
 import { KitchensTab } from "@/components/admin/KitchensTab";
+import { DeliveryFeeRulesSection } from "@/components/admin/DeliveryFeeRulesSection";
 
 // ─── Status colour helper (shared with /ops) ─────────────────────────────────
 const statusBadge = getOrderStatusBadgeClass;
@@ -1407,12 +1408,15 @@ function AdminPageContent() {
             TAB: KITCHENS
         ══════════════════════════════════════════════════════════════════ */}
         {activeTab === "kitchens" && (
-          <KitchensTab
-            kitchens={kitchens}
-            loading={kitchensLoading}
-            error={kitchensError}
-            onRefresh={fetchKitchens}
-          />
+          <div className="space-y-8">
+            <KitchensTab
+              kitchens={kitchens}
+              loading={kitchensLoading}
+              error={kitchensError}
+              onRefresh={fetchKitchens}
+            />
+            <DeliveryFeeRulesSection kitchens={kitchens} />
+          </div>
         )}
 
         {/* ══════════════════════════════════════════════════════════════════
