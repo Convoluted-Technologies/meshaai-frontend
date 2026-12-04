@@ -1,14 +1,14 @@
 export type OrderStatus =
   | 'PENDING_PAYMENT'
   | 'PAID'
+  | 'SCHEDULED'
   | 'CONFIRMED'
   | 'PREPARING'
   | 'OUT_FOR_DELIVERY'
   | 'DELIVERED'
   | 'CANCELLED'
   | 'EXPIRED'
-  | 'REFUNDED'
-  | 'FAILED_DELIVERY';
+  | 'REFUNDED';
 
 export type AdminRole = 'SUPER_ADMIN' | 'OPS';
 
@@ -25,6 +25,7 @@ export interface SelectedExtra {
   name: string;
   priceKobo: number;
   priceFormatted?: string;
+  quantity?: number;
 }
 
 export interface PresetMeal {

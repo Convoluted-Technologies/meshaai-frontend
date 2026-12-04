@@ -11,26 +11,14 @@ import {
   PaymentRecord,
 } from "@/lib/types";
 import { resolveErrorMessage } from "@/lib/errorCodes";
+import {
+  ADMIN_TRANSITION_STATUSES,
+  getOrderStatusBadgeClass,
+} from "@/lib/orderStatus";
 import { KitchensTab } from "@/components/admin/KitchensTab";
 
-// ─── Status colour helper ────────────────────────────────────────────────────
-function statusBadge(status: string) {
-  const map: Record<string, string> = {
-    DELIVERED: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-    PAID: "bg-blue-500/15 text-blue-400 border-blue-500/30",
-    CONFIRMED: "bg-violet-500/15 text-violet-400 border-violet-500/30",
-    PREPARING: "bg-orange-500/15 text-orange-400 border-orange-500/30",
-    OUT_FOR_DELIVERY: "bg-cyan-500/15 text-cyan-400 border-cyan-500/30",
-    CANCELLED: "bg-red-500/15 text-red-400 border-red-500/30",
-    REFUNDED: "bg-red-500/15 text-red-400 border-red-500/30",
-    PENDING_PAYMENT: "bg-amber-500/15 text-amber-400 border-amber-500/30",
-    SUCCESSFUL: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-    FAILED: "bg-red-500/15 text-red-400 border-red-500/30",
-  };
-  return (
-    map[status] || "bg-slate-700/50 text-slate-300 border-slate-600"
-  );
-}
+// ─── Status colour helper (shared with /ops) ─────────────────────────────────
+const statusBadge = getOrderStatusBadgeClass;
 
 // ─── Tiny Stat Card ──────────────────────────────────────────────────────────
 function StatCard({
@@ -851,7 +839,7 @@ export default function AdminPage() {
             {/* Filters */}
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
               <div className="flex flex-wrap gap-1.5">
-                {["ALL", "PENDING_PAYMENT", "PAID", "CONFIRMED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED", "REFUNDED"].map((st) => (
+                {["ALL", "PENDING_PAYMENT", "PAID", "SCHEDULED", "CONFIRMED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED", "REFUNDED"].map((st) => (
                   <button
                     key={st}
                     onClick={() => setStatusFilter(st)}
@@ -989,10 +977,10 @@ export default function AdminPage() {
                       <div className="space-y-2">
                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Move to Status</p>
                         <div className="grid grid-cols-2 gap-1.5">
-                          {["CONFIRMED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED", "FAILED_DELIVERY"].map((st) => (
+                          {ADMIN_TRANSITION_STATUSES.map((st) => (
                             <button
                               key={st}
-                              onClick={() => handleUpdateStatus(selectedOrder.id, st as OrderStatus)}
+                              onClick={() => handleUpdateStatus(selectedOrder.id, st)}
                               className="py-2 text-[10px] font-bold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors"
                             >
                               → {st.replace(/_/g, " ")}

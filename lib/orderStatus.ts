@@ -1,0 +1,112 @@
+/**
+ * lib/orderStatus.ts
+ * Shared order status constants, badge styling, labels, and transition maps
+ * synchronized 1:1 with backend `AdminOrderStatusUpdateRequest.status`.
+ */
+
+import type { OrderStatus } from '@/lib/types';
+
+export const ORDER_STATUSES: readonly OrderStatus[] = [
+  'PENDING_PAYMENT',
+  'PAID',
+  'SCHEDULED',
+  'CONFIRMED',
+  'PREPARING',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+  'CANCELLED',
+  'EXPIRED',
+  'REFUNDED',
+] as const;
+
+const ORDER_STATUS_SET: ReadonlySet<string> = new Set(ORDER_STATUSES);
+
+/**
+ * Type guard verifying a string is a backend-supported `OrderStatus`.
+ */
+export function isOrderStatus(value: string): value is OrderStatus {
+  return ORDER_STATUS_SET.has(value);
+}
+
+/**
+ * Valid manual status transitions exposed to Super Admins in `/mshsuper`.
+ */
+export const ADMIN_TRANSITION_STATUSES: readonly OrderStatus[] = [
+  'CONFIRMED',
+  'PREPARING',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+  'CANCELLED',
+] as const;
+
+/**
+ * Forward next-step transitions exposed to Kitchen Operators in `/ops`.
+ */
+export const OPS_NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
+  PAID: 'CONFIRMED',
+  CONFIRMED: 'PREPARING',
+  PREPARING: 'OUT_FOR_DELIVERY',
+  OUT_FOR_DELIVERY: 'DELIVERED',
+};
+
+/**
+ * Action button labels for Kitchen Operator forward transitions in `/ops`.
+ */
+export const OPS_TRANSITION_LABELS: Partial<Record<OrderStatus, string>> = {
+  PAID: 'Mark Confirmed',
+  CONFIRMED: 'Start Preparing',
+  PREPARING: 'Out for Delivery',
+  OUT_FOR_DELIVERY: 'Mark Delivered',
+};
+
+/**
+ * Shared Tailwind badge classes for all order and payment statuses across `/ops` and `/mshsuper`.
+ */
+const STATUS_BADGE_MAP: Record<string, string> = {
+  PENDING_PAYMENT: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+  PAID: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
+  SCHEDULED: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/35',
+  CONFIRMED: 'bg-violet-500/15 text-violet-400 border-violet-500/30',
+  PREPARING: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
+  OUT_FOR_DELIVERY: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30',
+  DELIVERED: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+  CANCELLED: 'bg-red-500/15 text-red-400 border-red-500/30',
+  EXPIRED: 'bg-slate-600/20 text-slate-400 border-slate-600/40',
+  REFUNDED: 'bg-red-500/15 text-red-400 border-red-500/30',
+  // PaymentRecord statuses (used in `/mshsuper` Payments tab)
+  INITIATED: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+  SUCCESSFUL: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+  FAILED: 'bg-red-500/15 text-red-400 border-red-500/30',
+  ABANDONED: 'bg-slate-600/20 text-slate-400 border-slate-600/40',
+  PARTIALLY_REFUNDED: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+};
+
+export function getOrderStatusBadgeClass(status: string): string {
+  return (
+    STATUS_BADGE_MAP[status] ||
+    'bg-slate-700/50 text-slate-300 border-slate-600'
+  );
+}
+
+/**
+ * Formats an enum status string (e.g. `OUT_FOR_DELIVERY`) for display (`OUT FOR DELIVERY`).
+ */
+export function formatOrderStatus(status: string): string {
+  return status.replace(/_/g, ' ');
+}
+
+/**
+ * Returns the next forward status for an OPS operator, or `undefined` if none applies.
+ */
+export function getOpsNextStatus(status: string): OrderStatus | undefined {
+  if (!isOrderStatus(status)) return undefined;
+  return OPS_NEXT_STATUS[status];
+}
+
+/**
+ * Returns the action button label for an OPS operator's next forward transition.
+ */
+export function getOpsTransitionLabel(status: string): string | undefined {
+  if (!isOrderStatus(status)) return undefined;
+  return OPS_TRANSITION_LABELS[status];
+}
