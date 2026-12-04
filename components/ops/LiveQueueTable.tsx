@@ -1,7 +1,13 @@
 "use client";
 
 import { Clock, Loader2, Lock, MessageSquareText } from "lucide-react";
-import type { QueueOrder } from "@/lib/types";
+import {
+  formatOrderStatus,
+  getOpsNextStatus,
+  getOpsTransitionLabel,
+  getOrderStatusBadgeClass,
+} from "@/lib/orderStatus";
+import type { OrderStatus, QueueOrder } from "@/lib/types";
 
 export interface LiveQueueTableProps {
   orders: QueueOrder[];
@@ -10,32 +16,7 @@ export interface LiveQueueTableProps {
   hasError?: boolean;
   updatingOrderId: string | number | null;
   onSelectOrder: (order: QueueOrder) => void;
-  onUpdateStatus: (orderId: string | number, nextStatus: string) => void;
-}
-
-const QUEUE_STATUS_NEXT: Record<string, string> = {
-  PAID: "CONFIRMED",
-  CONFIRMED: "PREPARING",
-  PREPARING: "OUT_FOR_DELIVERY",
-};
-
-const QUEUE_STATUS_LABELS: Record<string, string> = {
-  PAID: "Mark Confirmed",
-  CONFIRMED: "Start Preparing",
-  PREPARING: "Out for Delivery",
-};
-
-function getQueueStatusBadgeClass(status: string): string {
-  const map: Record<string, string> = {
-    PAID: "bg-blue-500/15 text-blue-400 border-blue-500/30",
-    SCHEDULED: "bg-indigo-500/15 text-indigo-300 border-indigo-500/35",
-    CONFIRMED: "bg-violet-500/15 text-violet-400 border-violet-500/30",
-    PREPARING: "bg-orange-500/15 text-orange-400 border-orange-500/30",
-    OUT_FOR_DELIVERY: "bg-cyan-500/15 text-cyan-400 border-cyan-500/30",
-    DELIVERED: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-    CANCELLED: "bg-red-500/15 text-red-400 border-red-500/30",
-  };
-  return map[status] || "bg-slate-700/50 text-slate-300 border-slate-600";
+  onUpdateStatus: (orderId: string | number, nextStatus: OrderStatus) => void;
 }
 
 /**
@@ -96,7 +77,10 @@ function getAgeToneClass(order: QueueOrder): string {
   if (order.viewOnly || order.status === "SCHEDULED") {
     return "text-slate-400";
   }
-  if (typeof order.ageMinutes !== "number" || !Number.isFinite(order.ageMinutes)) {
+  if (
+    typeof order.ageMinutes !== "number" ||
+    !Number.isFinite(order.ageMinutes)
+  ) {
     return "text-slate-400";
   }
   if (order.ageMinutes >= 35) return "text-red-400 font-bold";
@@ -146,7 +130,7 @@ export function LiveQueueTable({
           <thead className="border-b border-slate-800">
             <tr className="text-[10px] uppercase tracking-wider text-slate-500">
               <th className="px-4 py-3 font-semibold">Order / Mode</th>
-              <th className="px-4 py-3 font-semibold">Items</th>
+              <th className="px-4 py-3 font-semibold">Items &amp; Notes</th>
               <th className="px-4 py-3 font-semibold">Status</th>
               <th className="px-4 py-3 font-semibold">Age / Scheduled</th>
               <th className="px-4 py-3 font-semibold">Subtotal</th>
@@ -178,16 +162,11 @@ export function LiveQueueTable({
               orders.map((order) => {
                 const isPreOrder = order.deliveryMode === "PRE_ORDER";
                 const isViewOnly = Boolean(order.viewOnly);
-                const nextStatus = QUEUE_STATUS_NEXT[order.status];
+                const nextStatus = getOpsNextStatus(order.status);
+                const transitionLabel = getOpsTransitionLabel(order.status);
                 const isUpdating = updatingOrderId === order.id;
                 const items = order.items ?? [];
-                const itemCount = items.reduce(
-                  (sum, item) => sum + (item.quantity || 1),
-                  0
-                );
-                const itemsSummary = items
-                  .map((item) => `${item.quantity}× ${item.presetName}`)
-                  .join(", ");
+                const noteText = order.customerNote?.trim();
 
                 return (
                   <tr
@@ -207,6 +186,7 @@ export function LiveQueueTable({
                           e.stopPropagation();
                           onSelectOrder(order);
                         }}
+                        aria-label={`Inspect prep details for order ${order.code}`}
                         className="font-mono font-bold text-amber-400 hover:text-amber-300 underline-offset-2 hover:underline text-left"
                       >
                         {order.code}
@@ -230,38 +210,64 @@ export function LiveQueueTable({
                       </div>
                     </td>
 
-                    {/* Prep Items Summary & Customer Note Indicator */}
-                    <td className="px-4 py-3.5 align-top max-w-[260px]">
-                      <div
-                        className="text-white font-medium line-clamp-2"
-                        title={itemsSummary || undefined}
-                      >
-                        {itemsSummary || "—"}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 mt-1 text-[10px] text-slate-500">
-                        <span>
-                          {itemCount} item{itemCount !== 1 ? "s" : ""}
-                        </span>
-                        {order.customerNote && (
-                          <span className="inline-flex items-center gap-1 text-amber-400 font-semibold">
-                            <MessageSquareText
-                              className="w-3 h-3"
-                              aria-hidden="true"
-                            />
-                            <span>Note</span>
+                    {/* Structured Per-Item Prep Lines + Indented Modifiers + Inline Note Snippet */}
+                    <td className="px-4 py-3.5 align-top max-w-[290px]">
+                      {items.length === 0 ? (
+                        <span className="text-slate-500">—</span>
+                      ) : (
+                        <ul className="space-y-1.5">
+                          {items.map((item, idx) => (
+                            <li key={`${item.presetId}-${idx}`}>
+                              <div className="text-white font-medium leading-snug">
+                                <span className="font-mono text-amber-300 font-bold mr-1">
+                                  {item.quantity}×
+                                </span>
+                                <span>{item.presetName}</span>
+                              </div>
+                              {item.modifiers && item.modifiers.length > 0 && (
+                                <ul className="pl-3 mt-0.5 border-l border-amber-500/35 space-y-0.5">
+                                  {item.modifiers.map((mod, modIdx) => (
+                                    <li
+                                      key={`${mod.modifierId}-${modIdx}`}
+                                      className="text-[11px] text-slate-300 leading-tight"
+                                    >
+                                      + {mod.modifierName}{" "}
+                                      <span className="font-mono text-amber-300 font-semibold">
+                                        × {mod.quantity}
+                                      </span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      {noteText && (
+                        <div
+                          title={noteText}
+                          className="mt-2 inline-flex items-start gap-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25 px-2 py-1 text-[11px] text-amber-200 max-w-full"
+                        >
+                          <MessageSquareText
+                            className="w-3 h-3 text-amber-400 shrink-0 mt-0.5"
+                            aria-hidden="true"
+                          />
+                          <span className="line-clamp-2 break-words">
+                            {noteText}
                           </span>
-                        )}
-                      </div>
+                        </div>
+                      )}
                     </td>
 
                     {/* Status */}
                     <td className="px-4 py-3.5 whitespace-nowrap align-top">
                       <span
-                        className={`inline-flex items-center text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${getQueueStatusBadgeClass(
+                        className={`inline-flex items-center text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${getOrderStatusBadgeClass(
                           order.status
                         )}`}
                       >
-                        {order.status.replace(/_/g, " ")}
+                        {formatOrderStatus(order.status)}
                       </span>
                     </td>
 
@@ -307,13 +313,13 @@ export function LiveQueueTable({
                           <Lock className="w-3 h-3" aria-hidden="true" />
                           <span>View Only</span>
                         </button>
-                      ) : nextStatus ? (
+                      ) : nextStatus && transitionLabel ? (
                         <button
                           type="button"
                           disabled={isUpdating}
-                          aria-label={`${QUEUE_STATUS_LABELS[order.status]} for order ${order.code}`}
+                          aria-label={`${transitionLabel} for order ${order.code}`}
                           onClick={() => onUpdateStatus(order.id, nextStatus)}
-                          className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/25 hover:bg-amber-500/20 transition-colors disabled:opacity-50 whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/25 hover:bg-amber-500/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                         >
                           {isUpdating && (
                             <Loader2
@@ -322,9 +328,7 @@ export function LiveQueueTable({
                             />
                           )}
                           <span>
-                            {isUpdating
-                              ? "Updating…"
-                              : QUEUE_STATUS_LABELS[order.status]}
+                            {isUpdating ? "Updating…" : transitionLabel}
                           </span>
                         </button>
                       ) : (

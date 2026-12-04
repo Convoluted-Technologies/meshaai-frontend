@@ -210,6 +210,8 @@ export function adaptOrder(raw: BackendOrderResponse): Order {
         extraId: m.modifierId,
         name: m.modifierName,
         priceKobo: m.unitPrice?.amountMinor ?? 0,
+        priceFormatted: m.subtotal?.formatted ?? m.unitPrice?.formatted,
+        quantity: m.quantity,
       })),
       extrasTotalKobo,
       totalKobo: i.subtotal?.amountMinor ?? 0,

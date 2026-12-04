@@ -10,7 +10,6 @@ import {
   Flame,
   History,
   Loader2,
-  Lock,
   PauseCircle,
   PlayCircle,
   RefreshCw,
@@ -21,10 +20,23 @@ import { usePolling } from "@/hooks/usePolling";
 import {
   LiveQueueTable,
   formatInKitchenTimezone,
-  formatOrderSubtotal,
 } from "@/components/ops/LiveQueueTable";
+import {
+  OrderPrepModal,
+  type PrepModalOrder,
+} from "@/components/ops/OrderPrepModal";
 import { resolveErrorMessage } from "@/lib/errorCodes";
-import type { Kitchen, Order, QueueOrder, QueueResponse } from "@/lib/types";
+import {
+  formatOrderStatus,
+  getOrderStatusBadgeClass,
+} from "@/lib/orderStatus";
+import type {
+  Kitchen,
+  Order,
+  OrderStatus,
+  QueueOrder,
+  QueueResponse,
+} from "@/lib/types";
 
 interface OpsUser {
   id: number | string;
@@ -39,10 +51,6 @@ interface OpsUser {
 type OpsTab = "queue" | "history";
 type HistoryStatusFilter = "ALL" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED";
 
-type SelectedOrder =
-  | { source: "queue"; order: QueueOrder }
-  | { source: "history"; order: Order };
-
 const LIVE_QUEUE_POLL_MS = 30_000;
 const ORDER_HISTORY_POLL_MS = 60_000;
 
@@ -51,35 +59,6 @@ const HISTORY_STATUSES: ReadonlyArray<Exclude<HistoryStatusFilter, "ALL">> = [
   "DELIVERED",
   "CANCELLED",
 ];
-
-const STATUS_LABELS: Record<string, string> = {
-  PAID: "Mark Confirmed",
-  CONFIRMED: "Start Preparing",
-  PREPARING: "Out for Delivery",
-  OUT_FOR_DELIVERY: "Mark Delivered",
-};
-
-const STATUS_NEXT: Record<string, string> = {
-  PAID: "CONFIRMED",
-  CONFIRMED: "PREPARING",
-  PREPARING: "OUT_FOR_DELIVERY",
-  OUT_FOR_DELIVERY: "DELIVERED",
-};
-
-function statusBadge(status: string): string {
-  const map: Record<string, string> = {
-    DELIVERED: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-    PAID: "bg-blue-500/15 text-blue-400 border-blue-500/30",
-    SCHEDULED: "bg-indigo-500/15 text-indigo-300 border-indigo-500/35",
-    CONFIRMED: "bg-violet-500/15 text-violet-400 border-violet-500/30",
-    PREPARING: "bg-orange-500/15 text-orange-400 border-orange-500/30",
-    OUT_FOR_DELIVERY: "bg-cyan-500/15 text-cyan-400 border-cyan-500/30",
-    CANCELLED: "bg-red-500/15 text-red-400 border-red-500/30",
-    REFUNDED: "bg-red-500/15 text-red-400 border-red-500/30",
-    PENDING_PAYMENT: "bg-amber-500/15 text-amber-400 border-amber-500/30",
-  };
-  return map[status] || "bg-slate-700/50 text-slate-300 border-slate-600";
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -132,11 +111,15 @@ export default function OpsDashboard() {
   const [historyFilter, setHistoryFilter] = useState<HistoryStatusFilter>("ALL");
 
   // ── Detail Modal & Action Feedback ────────────────────────────────────────
-  const [selectedOrder, setSelectedOrder] = useState<SelectedOrder | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<PrepModalOrder | null>(
+    null
+  );
   const [updatingOrderId, setUpdatingOrderId] = useState<string | number | null>(
     null
   );
+  const inFlightTransitionRef = useRef(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   // ── Load OPS user from localStorage (deferred to avoid sync setState in effect) ──
   useEffect(() => {
@@ -319,18 +302,6 @@ export default function OpsDashboard() {
 
   const activePolling = activeTab === "queue" ? queuePolling : historyPolling;
 
-  // ── Escape key closes Order Detail Modal ──────────────────────────────────
-  useEffect(() => {
-    if (!selectedOrder) return;
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setSelectedOrder(null);
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedOrder]);
-
   // ── Toggle kitchen pause ──────────────────────────────────────────────────
   async function handleTogglePause() {
     if (!kitchen || !kitchen.active) return;
@@ -367,16 +338,23 @@ export default function OpsDashboard() {
     }
   }
 
-  // ── Update order status (gated for viewOnly orders) ───────────────────────
+  // ── Update order status (double-click locked & gated for viewOnly orders) ─
   async function handleUpdateStatus(
     orderId: string | number,
-    newStatus: string,
-    viewOnly = false
+    newStatus: OrderStatus,
+    options?: { viewOnly?: boolean; fromModal?: boolean }
   ) {
-    if (viewOnly) return;
+    const viewOnly = Boolean(options?.viewOnly);
+    const fromModal = Boolean(options?.fromModal);
+    if (viewOnly || inFlightTransitionRef.current) return;
 
+    inFlightTransitionRef.current = true;
     setUpdatingOrderId(orderId);
-    setActionError(null);
+    if (fromModal) {
+      setModalError(null);
+    } else {
+      setActionError(null);
+    }
 
     try {
       const res = await fetch(
@@ -393,9 +371,15 @@ export default function OpsDashboard() {
       const data: unknown = await res.json().catch(() => ({}));
       if (!res.ok) {
         const problem = isRecord(data) ? data : null;
-        setActionError(
-          resolveErrorMessage(problem, "Failed to update order status.")
+        const message = resolveErrorMessage(
+          problem,
+          "Failed to update order status."
         );
+        if (fromModal) {
+          setModalError(message);
+        } else {
+          setActionError(message);
+        }
         return;
       }
 
@@ -412,7 +396,7 @@ export default function OpsDashboard() {
             source: "history",
             order: {
               ...prev.order,
-              status: newStatus as Order["status"],
+              status: newStatus,
             },
           };
         });
@@ -420,10 +404,15 @@ export default function OpsDashboard() {
 
       await activePolling.refresh({ force: true });
     } catch {
-      setActionError(
-        "Network error while updating order status. Please try again."
-      );
+      const message =
+        "Network error while updating order status. Please try again.";
+      if (fromModal) {
+        setModalError(message);
+      } else {
+        setActionError(message);
+      }
     } finally {
+      inFlightTransitionRef.current = false;
       setUpdatingOrderId(null);
     }
   }
@@ -895,11 +884,15 @@ export default function OpsDashboard() {
                 loading={!queueInitialized && !queuePolling.error}
                 hasError={Boolean(queuePolling.error)}
                 updatingOrderId={updatingOrderId}
-                onSelectOrder={(order) =>
-                  setSelectedOrder({ source: "queue", order })
-                }
+                onSelectOrder={(order) => {
+                  setModalError(null);
+                  setSelectedOrder({ source: "queue", order });
+                }}
                 onUpdateStatus={(orderId, nextStatus) =>
-                  void handleUpdateStatus(orderId, nextStatus, false)
+                  void handleUpdateStatus(orderId, nextStatus, {
+                    viewOnly: false,
+                    fromModal: false,
+                  })
                 }
               />
             </div>
@@ -982,9 +975,10 @@ export default function OpsDashboard() {
                           return (
                             <tr
                               key={order.id}
-                              onClick={() =>
-                                setSelectedOrder({ source: "history", order })
-                              }
+                              onClick={() => {
+                                setModalError(null);
+                                setSelectedOrder({ source: "history", order });
+                              }}
                               className="hover:bg-slate-800/40 transition-colors cursor-pointer"
                             >
                               <td className="px-4 py-3 whitespace-nowrap">
@@ -992,11 +986,13 @@ export default function OpsDashboard() {
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
+                                    setModalError(null);
                                     setSelectedOrder({
                                       source: "history",
                                       order,
                                     });
                                   }}
+                                  aria-label={`Inspect prep details for order ${order.code}`}
                                   className="font-mono font-bold text-amber-400 hover:text-amber-300 underline-offset-2 hover:underline text-left"
                                 >
                                   {order.code}
@@ -1013,11 +1009,11 @@ export default function OpsDashboard() {
                               </td>
                               <td className="px-4 py-3 whitespace-nowrap">
                                 <span
-                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusBadge(
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${getOrderStatusBadgeClass(
                                     order.status
                                   )}`}
                                 >
-                                  {order.status.replace(/_/g, " ")}
+                                  {formatOrderStatus(order.status)}
                                 </span>
                               </td>
                               <td className="px-4 py-3 text-slate-400 whitespace-nowrap">
@@ -1034,14 +1030,15 @@ export default function OpsDashboard() {
                                   <button
                                     type="button"
                                     disabled={isUpdating}
+                                    aria-label={`Mark Delivered for order ${order.code}`}
                                     onClick={() =>
                                       void handleUpdateStatus(
                                         order.id,
                                         "DELIVERED",
-                                        false
+                                        { viewOnly: false, fromModal: false }
                                       )
                                     }
-                                    className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 hover:bg-emerald-500/20 transition-colors disabled:opacity-50"
+                                    className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 hover:bg-emerald-500/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                   >
                                     {isUpdating && (
                                       <Loader2
@@ -1074,233 +1071,31 @@ export default function OpsDashboard() {
         </div>
       </main>
 
-      {/* ── Order Detail Modal ──────────────────────────────────────────────── */}
+      {/* ── Order Prep Detail Modal ─────────────────────────────────────────── */}
       {selectedOrder && (
-        <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setSelectedOrder(null)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="ops-order-modal-title"
-            onClick={(e) => e.stopPropagation()}
-            className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md shadow-2xl max-h-[90vh] overflow-y-auto"
-          >
-            <div className="flex items-center justify-between p-5 border-b border-slate-800 sticky top-0 bg-slate-900">
-              <div className="space-y-1">
-                <h3
-                  id="ops-order-modal-title"
-                  className="font-black text-white"
-                >
-                  Order {selectedOrder.order.code}
-                </h3>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusBadge(
-                      selectedOrder.order.status
-                    )}`}
-                  >
-                    {selectedOrder.order.status.replace(/_/g, " ")}
-                  </span>
-                  {selectedOrder.source === "queue" && (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-sky-500/15 text-sky-300 border-sky-500/35">
-                      {selectedOrder.order.deliveryMode === "PRE_ORDER"
-                        ? "PRE-ORDER"
-                        : "NOW"}
-                    </span>
-                  )}
-                  {selectedOrder.source === "queue" &&
-                    selectedOrder.order.viewOnly && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/35">
-                        <Lock className="w-2.5 h-2.5" aria-hidden="true" />
-                        <span>Pre-Order (View Only)</span>
-                      </span>
-                    )}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedOrder(null)}
-                aria-label="Close order details"
-                className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 flex items-center justify-center transition-colors"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="p-5 space-y-4">
-              {selectedOrder.source === "queue" ? (
-                <>
-                  <div className="grid grid-cols-2 gap-3 text-xs">
-                    <div className="bg-slate-800 rounded-xl p-3">
-                      <p className="text-slate-500 mb-1">
-                        {selectedOrder.order.customerPhone
-                          ? "Customer"
-                          : selectedOrder.order.confirmedAt
-                            ? "Confirmed At"
-                            : "Kitchen"}
-                      </p>
-                      <p className="font-mono font-bold text-white truncate">
-                        {selectedOrder.order.customerPhone
-                          ? selectedOrder.order.customerPhone
-                          : selectedOrder.order.confirmedAt
-                            ? formatInKitchenTimezone(
-                                selectedOrder.order.confirmedAt,
-                                kitchenTimezone
-                              )
-                            : selectedOrder.order.kitchenName ||
-                              kitchen?.name ||
-                              "—"}
-                      </p>
-                    </div>
-                    <div className="bg-slate-800 rounded-xl p-3">
-                      <p className="text-slate-500 mb-1">Items Subtotal</p>
-                      <p className="font-bold text-amber-400">
-                        {formatOrderSubtotal(selectedOrder.order)}
-                      </p>
-                    </div>
-                  </div>
-
-                  {selectedOrder.order.scheduledFor && (
-                    <div className="bg-indigo-500/10 border border-indigo-500/25 rounded-xl p-3 text-xs">
-                      <p className="text-indigo-300 font-semibold mb-0.5">
-                        Scheduled For ({kitchenTimezone})
-                      </p>
-                      <p className="text-white font-mono">
-                        {formatInKitchenTimezone(
-                          selectedOrder.order.scheduledFor,
-                          kitchenTimezone
-                        )}
-                      </p>
-                    </div>
-                  )}
-
-                  {selectedOrder.order.deliveryAddress && (
-                    <div className="bg-slate-800 rounded-xl p-3 text-xs">
-                      <p className="text-slate-500 mb-1">Delivery Address</p>
-                      <p className="text-slate-200">
-                        {selectedOrder.order.deliveryAddress}
-                      </p>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <>
-                  <div className="grid grid-cols-2 gap-3 text-xs">
-                    <div className="bg-slate-800 rounded-xl p-3">
-                      <p className="text-slate-500 mb-1">Customer</p>
-                      <p className="font-mono font-bold text-white">
-                        {selectedOrder.order.phone || "—"}
-                      </p>
-                    </div>
-                    <div className="bg-slate-800 rounded-xl p-3">
-                      <p className="text-slate-500 mb-1">Total</p>
-                      <p className="font-bold text-amber-400">
-                        {formatNGN(selectedOrder.order.totalKobo || 0)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="bg-slate-800 rounded-xl p-3 text-xs">
-                    <p className="text-slate-500 mb-1">Delivery Address</p>
-                    <p className="text-slate-200">
-                      {selectedOrder.order.location?.address || "—"}
-                    </p>
-                  </div>
-                </>
-              )}
-
-              {selectedOrder.source === "queue" &&
-                selectedOrder.order.items.length > 0 && (
-                  <div className="space-y-2">
-                    <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                      Items
-                    </p>
-                    {selectedOrder.order.items.map((item, idx) => (
-                      <div
-                        key={`${item.presetId}-${idx}`}
-                        className="flex items-center justify-between bg-slate-800 rounded-xl p-3 text-xs"
-                      >
-                        <div>
-                          <p className="font-bold text-white">
-                            {item.presetName}
-                          </p>
-                          <p className="text-slate-500">Qty: {item.quantity}</p>
-                        </div>
-                        <p className="font-mono font-bold text-slate-300">
-                          {item.subtotal?.formatted ||
-                            formatNGN(item.subtotal?.amountMinor ?? 0)}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-              {selectedOrder.source === "history" &&
-                selectedOrder.order.items.length > 0 && (
-                  <div className="space-y-2">
-                    <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                      Items
-                    </p>
-                    {selectedOrder.order.items.map((item, idx) => (
-                      <div
-                        key={`${item.presetId}-${idx}`}
-                        className="flex items-center justify-between bg-slate-800 rounded-xl p-3 text-xs"
-                      >
-                        <div>
-                          <p className="font-bold text-white">
-                            {item.presetName}
-                          </p>
-                          <p className="text-slate-500">Qty: {item.qty}</p>
-                        </div>
-                        <p className="font-mono font-bold text-slate-300">
-                          {formatNGN(item.totalKobo || 0)}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-              {/* View-only lock notice OR status transition button */}
-              {selectedOrder.source === "queue" &&
-              selectedOrder.order.viewOnly ? (
-                <div className="flex items-center gap-2.5 p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-300">
-                  <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>
-                    This pre-order is view-only and cannot be transitioned until
-                    the kitchen opens.
-                  </span>
-                </div>
-              ) : STATUS_NEXT[selectedOrder.order.status] ? (
-                <button
-                  type="button"
-                  disabled={updatingOrderId === selectedOrder.order.id}
-                  onClick={() =>
-                    void handleUpdateStatus(
-                      selectedOrder.order.id,
-                      STATUS_NEXT[selectedOrder.order.status],
-                      false
-                    )
-                  }
-                  className="w-full py-3 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-black text-sm rounded-xl transition-all inline-flex items-center justify-center gap-2"
-                >
-                  {updatingOrderId === selectedOrder.order.id && (
-                    <Loader2
-                      className="w-4 h-4 animate-spin"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span>
-                    {updatingOrderId === selectedOrder.order.id
-                      ? "Updating…"
-                      : `→ ${STATUS_LABELS[selectedOrder.order.status]}`}
-                  </span>
-                </button>
-              ) : null}
-            </div>
-          </div>
-        </div>
+        <OrderPrepModal
+          selected={selectedOrder}
+          kitchenTimezone={kitchenTimezone}
+          kitchenName={kitchen?.name}
+          updating={
+            updatingOrderId !== null &&
+            String(updatingOrderId) === String(selectedOrder.order.id)
+          }
+          error={modalError}
+          onClose={() => {
+            setSelectedOrder(null);
+            setModalError(null);
+          }}
+          onClearError={() => setModalError(null)}
+          onTransition={(orderId, nextStatus) =>
+            handleUpdateStatus(orderId, nextStatus, {
+              viewOnly:
+                selectedOrder.source === "queue" &&
+                Boolean(selectedOrder.order.viewOnly),
+              fromModal: true,
+            })
+          }
+        />
       )}
     </div>
   );
