@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
+  AdminSessionUser,
   Kitchen,
   Order,
   OrderStatus,
@@ -10,6 +11,16 @@ import {
   PresetVersionHistory,
   PaymentRecord,
 } from "@/lib/types";
+import {
+  ADMIN_SESSION_STORAGE_KEY,
+  adminFetch,
+  clearClientAdminSession,
+  LEGACY_OPS_TOKEN_KEY,
+  logoutAdminSession,
+  OPS_USER_STORAGE_KEY,
+  resetAdminSessionGuard,
+  sanitizeAdminSessionUser,
+} from "@/lib/adminFetch";
 import { resolveErrorMessage } from "@/lib/errorCodes";
 import {
   ADMIN_TRANSITION_STATUSES,
@@ -57,32 +68,57 @@ function StatCard({
 }
 
 // ─── Main Component ──────────────────────────────────────────────────────────
-const ADMIN_STORAGE_KEY = "Meeshaai_admin_session";
-
-export default function AdminPage() {
+function AdminPageContent() {
   // ── Auth ──────────────────────────────────────────────────────────────────
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const isSessionExpiredParam = searchParams.get("expired") === "1";
+
   const [loggedIn, setLoggedIn] = useState(false);
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [loginError, setLoginError] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
-  const [adminUser, setAdminUser] = useState<any>(null);
+  const [signingOut, setSigningOut] = useState(false);
+  const [expiredBannerDismissed, setExpiredBannerDismissed] = useState(false);
+  const [adminUser, setAdminUser] = useState<AdminSessionUser | null>(null);
 
-  // Restore session from localStorage on mount so refresh doesn't log admin out
+  // Restore non-sensitive session metadata on mount (JWTs live exclusively in httpOnly cookies)
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(ADMIN_STORAGE_KEY);
-      if (raw) {
-        const saved = JSON.parse(raw);
-        if (saved && (saved.token || saved.email)) {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        localStorage.removeItem(LEGACY_OPS_TOKEN_KEY);
+        if (isSessionExpiredParam) {
+          clearClientAdminSession();
+          return;
+        }
+        const raw = localStorage.getItem(ADMIN_SESSION_STORAGE_KEY);
+        if (!raw) return;
+        const parsed: unknown = JSON.parse(raw);
+        const saved = sanitizeAdminSessionUser(parsed);
+        if (saved && saved.role !== "OPS") {
+          // Strip any legacy raw JWT persisted inside the old session object
+          if (
+            typeof parsed === "object" &&
+            parsed !== null &&
+            "token" in parsed
+          ) {
+            localStorage.setItem(ADMIN_SESSION_STORAGE_KEY, JSON.stringify(saved));
+          }
           setAdminUser(saved);
           setLoggedIn(true);
         }
+      } catch {
+        // Ignore corrupt localStorage entries
       }
-    } catch {}
-  }, []);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isSessionExpiredParam]);
 
   // ── Navigation ────────────────────────────────────────────────────────────
   type Tab = "dashboard" | "orders" | "products" | "payments" | "customers" | "kitchens" | "users";
@@ -137,14 +173,6 @@ export default function AdminPage() {
   // ────────────────────────────────────────────────────────────────────────
   // Auth helpers
   // ────────────────────────────────────────────────────────────────────────
-  function authHeaders(): HeadersInit {
-    const token = adminUser?.token || "";
-    return {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
-  }
-
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setLoginError("");
@@ -152,32 +180,62 @@ export default function AdminPage() {
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: loginEmail, password: loginPassword }),
       });
-      const data = await res.json();
-      if (res.ok && data.user) {
-        // OPS users go to their dedicated dashboard
-        if (data.user.role === "OPS") {
-          // Store token for OPS dashboard use
-          localStorage.setItem("ops_token", data.user.token);
-          localStorage.setItem("ops_user", JSON.stringify(data.user));
+      const data = await res.json().catch(() => ({}));
+      const user = sanitizeAdminSessionUser(data.user);
+      if (res.ok && user) {
+        resetAdminSessionGuard();
+        try {
+          // Ensure no legacy raw JWT ever lingers in localStorage
+          localStorage.removeItem(LEGACY_OPS_TOKEN_KEY);
+        } catch {}
+
+        // OPS users go to their dedicated dashboard (metadata only; JWT lives in httpOnly cookies)
+        if (user.role === "OPS") {
+          try {
+            localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
+            localStorage.setItem(OPS_USER_STORAGE_KEY, JSON.stringify(user));
+          } catch {}
           router.push("/ops");
           return;
         }
-        // Persist admin session so refresh does not log admin out
+
+        // Persist non-sensitive admin metadata so refresh keeps UI context
         try {
-          localStorage.setItem(ADMIN_STORAGE_KEY, JSON.stringify(data.user));
+          localStorage.removeItem(OPS_USER_STORAGE_KEY);
+          localStorage.setItem(ADMIN_SESSION_STORAGE_KEY, JSON.stringify(user));
         } catch {}
-        setAdminUser(data.user);
+        setAdminUser(user);
         setLoggedIn(true);
+        if (isSessionExpiredParam) {
+          router.replace("/mshsuper");
+        }
       } else {
-        setLoginError(data.detail || "Invalid credentials. Please try again.");
+        setLoginError(
+          (typeof data.detail === "string" && data.detail.trim()) ||
+            resolveErrorMessage(data, "Invalid credentials. Please try again.")
+        );
       }
     } catch {
       setLoginError("Network error. Please try again.");
     } finally {
       setLoginLoading(false);
+    }
+  }
+
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await logoutAdminSession();
+      setLoggedIn(false);
+      setAdminUser(null);
+      router.replace("/mshsuper");
+    } finally {
+      setSigningOut(false);
     }
   }
 
@@ -206,14 +264,14 @@ export default function AdminPage() {
   }
 
   async function fetchOrders() {
-    const res = await fetch("/api/admin/orders", { headers: authHeaders() }).catch(() => null);
+    const res = await adminFetch("/api/admin/orders").catch(() => null);
     if (!res) return;
     const data = await res.json().catch(() => ({}));
     if (data.orders) setOrders(data.orders);
   }
 
   async function fetchCatalog() {
-    const res = await fetch("/api/admin/catalog", { headers: authHeaders() }).catch(() => null);
+    const res = await adminFetch("/api/admin/catalog").catch(() => null);
     if (!res) return;
     const data = await res.json().catch(() => ({}));
     if (data.presets) setPresets(data.presets);
@@ -221,21 +279,21 @@ export default function AdminPage() {
   }
 
   async function fetchPayments() {
-    const res = await fetch("/api/admin/payments", { headers: authHeaders() }).catch(() => null);
+    const res = await adminFetch("/api/admin/payments").catch(() => null);
     if (!res) return;
     const data = await res.json().catch(() => ({}));
     if (data.payments) setPayments(data.payments);
   }
 
   async function fetchCustomers() {
-    const res = await fetch("/api/admin/customers", { headers: authHeaders() }).catch(() => null);
+    const res = await adminFetch("/api/admin/customers").catch(() => null);
     if (!res) return;
     const data = await res.json().catch(() => ({}));
     if (data.customers) setCustomers(data.customers);
   }
 
   async function fetchDashboard() {
-    const res = await fetch("/api/admin/dashboard", { headers: authHeaders() }).catch(() => null);
+    const res = await adminFetch("/api/admin/dashboard").catch(() => null);
     if (!res) return;
     const data = await res.json().catch(() => ({}));
     if (data.metrics) setMetrics(data.metrics);
@@ -245,7 +303,7 @@ export default function AdminPage() {
     setKitchensLoading(true);
     setKitchensError(null);
     try {
-      const res = await fetch("/api/admin/kitchens", { headers: authHeaders() });
+      const res = await adminFetch("/api/admin/kitchens");
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setKitchensError(
@@ -264,7 +322,7 @@ export default function AdminPage() {
   }
 
   async function fetchOpsUsers() {
-    const res = await fetch("/api/admin/users", { headers: authHeaders() }).catch(() => null);
+    const res = await adminFetch("/api/admin/users").catch(() => null);
     if (!res) return;
     const data = await res.json().catch(() => ({}));
     if (data.users) setOpsUsers(data.users);
@@ -276,9 +334,9 @@ export default function AdminPage() {
   async function handleUpdateStatus(orderId: string, status: OrderStatus) {
     const reason = prompt(`Reason for → ${status}:`, `Admin set ${status}`);
     if (reason === null) return;
-    const res = await fetch(`/api/admin/orders/${orderId}/status`, {
+    const res = await adminFetch(`/api/admin/orders/${orderId}/status`, {
       method: "PUT",
-      headers: authHeaders(),
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status, reason }),
     });
     const data = await res.json();
@@ -296,9 +354,9 @@ export default function AdminPage() {
       alert("Enter rider name and phone before assigning.");
       return;
     }
-    const res = await fetch(`/api/admin/orders/${orderId}/assign-rider`, {
+    const res = await adminFetch(`/api/admin/orders/${orderId}/assign-rider`, {
       method: "PATCH",
-      headers: authHeaders(),
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ riderName, riderPhone }),
     });
     const data = await res.json();
@@ -318,9 +376,9 @@ export default function AdminPage() {
   async function handleRefund() {
     if (!refundTarget) return;
     setRefundLoading(true);
-    const res = await fetch(`/api/admin/payments/${refundTarget}/refund`, {
+    const res = await adminFetch(`/api/admin/payments/${refundTarget}/refund`, {
       method: "POST",
-      headers: authHeaders(),
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         amountKobo: refundAmount ? Number(refundAmount) : undefined,
         reason: refundReason,
@@ -374,9 +432,9 @@ export default function AdminPage() {
     const presetToSave = { ...editingPreset, components: finalComponents };
     setProductSaving(true);
     const isEdit = productDrawer === "edit" && !!editingPreset.id;
-    const res = await fetch("/api/admin/catalog", {
+    const res = await adminFetch("/api/admin/catalog", {
       method: isEdit ? "PUT" : "POST",
-      headers: authHeaders(),
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(isEdit
         ? { type: "preset", id: editingPreset.id, ...presetToSave }
         : { type: "preset", ...presetToSave }
@@ -399,18 +457,17 @@ export default function AdminPage() {
   }
 
   async function handleToggleAvailability(id: string, current: boolean) {
-    const res = await fetch("/api/admin/catalog", {
+    const res = await adminFetch("/api/admin/catalog", {
       method: "PATCH",
-      headers: authHeaders(),
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, isAvailable: !current }),
     });
     if (res.ok) fetchCatalog();
   }
 
   async function handleDeleteProduct(id: string) {
-    const res = await fetch(`/api/admin/catalog?id=${encodeURIComponent(id)}&type=preset`, {
+    const res = await adminFetch(`/api/admin/catalog?id=${encodeURIComponent(id)}&type=preset`, {
       method: "DELETE",
-      headers: authHeaders(),
     });
     if (res.ok) {
       fetchCatalog();
@@ -423,9 +480,9 @@ export default function AdminPage() {
 
   async function handleRollback(versionId: string) {
     if (!confirm(`Roll back catalog to version ${versionId}?`)) return;
-    const res = await fetch("/api/admin/catalog/rollback", {
+    const res = await adminFetch("/api/admin/catalog/rollback", {
       method: "POST",
-      headers: authHeaders(),
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ versionId }),
     });
     if (res.ok) {
@@ -457,9 +514,9 @@ export default function AdminPage() {
     if (editingUser.password?.trim()) {
       payload.password = editingUser.password.trim();
     }
-    const res = await fetch("/api/admin/users", {
+    const res = await adminFetch("/api/admin/users", {
       method: "POST",
-      headers: authHeaders(),
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
     const data = await res.json();
@@ -478,9 +535,8 @@ export default function AdminPage() {
   }
 
   async function handleDeactivateUser(userId: number) {
-    const res = await fetch(`/api/admin/users/${userId}`, {
+    const res = await adminFetch(`/api/admin/users/${userId}`, {
       method: "DELETE",
-      headers: authHeaders(),
     });
     if (res.ok) {
       fetchOpsUsers();
@@ -495,11 +551,11 @@ export default function AdminPage() {
   // Customers
   // ────────────────────────────────────────────────────────────────────────
   async function handleBlockCustomer(phone: string, isBlocked: boolean) {
-    const res = await fetch(
+    const res = await adminFetch(
       `/api/admin/customers/${encodeURIComponent(phone)}/block`,
       {
         method: "PATCH",
-        headers: authHeaders(),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ block: !isBlocked }),
       }
     );
@@ -555,6 +611,26 @@ export default function AdminPage() {
             </div>
 
             <form onSubmit={handleLogin} className="p-6 space-y-4">
+              {isSessionExpiredParam && !expiredBannerDismissed && (
+                <div
+                  role="alert"
+                  className="flex items-start justify-between gap-2.5 bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs px-3.5 py-2.5 rounded-xl"
+                >
+                  <div className="flex items-start gap-2">
+                    <span className="shrink-0 mt-0.5" aria-hidden="true">⚠</span>
+                    <span>Session expired — please sign in again</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setExpiredBannerDismissed(true)}
+                    aria-label="Dismiss session expired notice"
+                    className="text-amber-300/80 hover:text-amber-100 text-xs font-bold px-1 transition-colors shrink-0"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
+
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
                   Email Address
@@ -676,16 +752,12 @@ export default function AdminPage() {
               {adminUser?.role || "ADMIN"}
             </span>
             <button
-              onClick={() => {
-                try {
-                  localStorage.removeItem(ADMIN_STORAGE_KEY);
-                } catch {}
-                setLoggedIn(false);
-                setAdminUser(null);
-              }}
-              className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl border border-slate-700 transition-colors"
+              type="button"
+              disabled={signingOut}
+              onClick={() => void handleSignOut()}
+              className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-300 text-xs font-semibold rounded-xl border border-slate-700 transition-colors"
             >
-              Sign Out
+              {signingOut ? "Signing Out…" : "Sign Out"}
             </button>
           </div>
         </div>
@@ -1339,7 +1411,6 @@ export default function AdminPage() {
             kitchens={kitchens}
             loading={kitchensLoading}
             error={kitchensError}
-            authHeaders={authHeaders}
             onRefresh={fetchKitchens}
           />
         )}
@@ -2011,5 +2082,19 @@ export default function AdminPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function AdminPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+          <div className="w-10 h-10 border-4 border-amber-500/30 border-t-amber-500 rounded-full animate-spin" />
+        </div>
+      }
+    >
+      <AdminPageContent />
+    </Suspense>
   );
 }

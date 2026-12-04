@@ -25,28 +25,26 @@ import {
   OrderPrepModal,
   type PrepModalOrder,
 } from "@/components/ops/OrderPrepModal";
+import {
+  adminFetch,
+  LEGACY_OPS_TOKEN_KEY,
+  logoutAdminSession,
+  OPS_USER_STORAGE_KEY,
+  sanitizeAdminSessionUser,
+} from "@/lib/adminFetch";
 import { resolveErrorMessage } from "@/lib/errorCodes";
 import {
   formatOrderStatus,
   getOrderStatusBadgeClass,
 } from "@/lib/orderStatus";
 import type {
+  AdminSessionUser,
   Kitchen,
   Order,
   OrderStatus,
   QueueOrder,
   QueueResponse,
 } from "@/lib/types";
-
-interface OpsUser {
-  id: number | string;
-  email: string;
-  username: string;
-  fullName?: string;
-  role: string;
-  kitchenId: number | null;
-  token: string;
-}
 
 type OpsTab = "queue" | "history";
 type HistoryStatusFilter = "ALL" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED";
@@ -77,21 +75,13 @@ function formatLastUpdated(date: Date | null): string {
   });
 }
 
-function getOpsAuthHeaders(): HeadersInit {
-  const token =
-    typeof window !== "undefined" ? localStorage.getItem("ops_token") || "" : "";
-  return {
-    "Content-Type": "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
-
 export default function OpsDashboard() {
   const router = useRouter();
 
   // ── Session & Kitchen State ───────────────────────────────────────────────
-  const [opsUser, setOpsUser] = useState<OpsUser | null>(null);
+  const [opsUser, setOpsUser] = useState<AdminSessionUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [kitchen, setKitchen] = useState<Kitchen | null>(null);
   const [kitchenLoading, setKitchenLoading] = useState(true);
   const [kitchenError, setKitchenError] = useState<string | null>(null);
@@ -121,22 +111,28 @@ export default function OpsDashboard() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
 
-  // ── Load OPS user from localStorage (deferred to avoid sync setState in effect) ──
+  // ── Load non-sensitive OPS metadata from localStorage (JWTs live in httpOnly cookies) ──
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
-      const stored = localStorage.getItem("ops_user");
-      const token = localStorage.getItem("ops_token");
-      if (!stored || !token) {
-        router.replace("/mshsuper");
-        return;
-      }
       try {
-        const user = JSON.parse(stored) as OpsUser;
-        if (user.role !== "OPS") {
+        // Purge any legacy raw JWT key from pre-cookie sessions
+        localStorage.removeItem(LEGACY_OPS_TOKEN_KEY);
+        const stored = localStorage.getItem(OPS_USER_STORAGE_KEY);
+        if (!stored) {
           router.replace("/mshsuper");
           return;
+        }
+        const parsed: unknown = JSON.parse(stored);
+        const user = sanitizeAdminSessionUser(parsed);
+        if (!user || user.role !== "OPS") {
+          router.replace("/mshsuper");
+          return;
+        }
+        // Strip any legacy `token` field persisted inside `ops_user`
+        if (isRecord(parsed) && "token" in parsed) {
+          localStorage.setItem(OPS_USER_STORAGE_KEY, JSON.stringify(user));
         }
         setOpsUser(user);
         setAuthReady(true);
@@ -152,14 +148,13 @@ export default function OpsDashboard() {
     };
   }, [router]);
 
-  // ── Fetch assigned kitchen details (abort-safe) ───────────────────────────
+  // ── Fetch assigned kitchen details (abort-safe, cookie-authenticated) ─────
   const loadKitchen = useCallback(
     async (kitchenId: number, signal?: AbortSignal) => {
       try {
-        const res = await fetch(
+        const res = await adminFetch(
           `/api/admin/kitchens/${encodeURIComponent(String(kitchenId))}`,
           {
-            headers: getOpsAuthHeaders(),
             signal,
           }
         );
@@ -217,10 +212,9 @@ export default function OpsDashboard() {
       const kitchenId = opsUser?.kitchenId;
       if (!kitchenId) return;
 
-      const res = await fetch(
+      const res = await adminFetch(
         `/api/admin/orders/queue?kitchenId=${encodeURIComponent(String(kitchenId))}`,
         {
-          headers: getOpsAuthHeaders(),
           signal,
         }
       );
@@ -259,10 +253,9 @@ export default function OpsDashboard() {
       const kitchenId = opsUser?.kitchenId;
       if (!kitchenId) return;
 
-      const res = await fetch(
+      const res = await adminFetch(
         `/api/admin/orders?kitchenId=${encodeURIComponent(String(kitchenId))}`,
         {
-          headers: getOpsAuthHeaders(),
           signal,
         }
       );
@@ -310,11 +303,10 @@ export default function OpsDashboard() {
     const newPaused = !Boolean(kitchen.paused);
 
     try {
-      const res = await fetch(
+      const res = await adminFetch(
         `/api/admin/kitchens/${encodeURIComponent(String(kitchen.id))}?paused=${newPaused}`,
         {
           method: "PATCH",
-          headers: getOpsAuthHeaders(),
         }
       );
       const data: unknown = await res.json().catch(() => ({}));
@@ -357,11 +349,11 @@ export default function OpsDashboard() {
     }
 
     try {
-      const res = await fetch(
+      const res = await adminFetch(
         `/api/admin/orders/${encodeURIComponent(String(orderId))}/status`,
         {
           method: "PUT",
-          headers: getOpsAuthHeaders(),
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             status: newStatus,
             reason: `OPS: ${opsUser?.username || "Operator"} set ${newStatus}`,
@@ -434,10 +426,17 @@ export default function OpsDashboard() {
     }
   }
 
-  function handleSignOut() {
-    localStorage.removeItem("ops_token");
-    localStorage.removeItem("ops_user");
-    router.push("/mshsuper");
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await logoutAdminSession();
+      setOpsUser(null);
+      setAuthReady(false);
+      router.replace("/mshsuper");
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   // ── Derived KPIs & Filtered History ───────────────────────────────────────
@@ -485,10 +484,11 @@ export default function OpsDashboard() {
           </p>
           <button
             type="button"
-            onClick={handleSignOut}
-            className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold rounded-xl transition-colors"
+            disabled={signingOut}
+            onClick={() => void handleSignOut()}
+            className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-300 text-sm font-bold rounded-xl transition-colors"
           >
-            Back to Login
+            {signingOut ? "Signing Out…" : "Back to Login"}
           </button>
         </div>
       </div>
@@ -546,10 +546,11 @@ export default function OpsDashboard() {
 
           <button
             type="button"
-            onClick={handleSignOut}
-            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl border border-slate-700 transition-colors"
+            disabled={signingOut}
+            onClick={() => void handleSignOut()}
+            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-300 text-xs font-semibold rounded-xl border border-slate-700 transition-colors"
           >
-            Sign Out
+            {signingOut ? "Signing Out…" : "Sign Out"}
           </button>
         </div>
       </header>
