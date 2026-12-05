@@ -83,7 +83,6 @@ export default function MenuPage() {
           </div>
         </motion.section>
 
-        {/* MENU */}
         <section id="menu-section" className="space-y-6 scroll-mt-24">
           <div className="sticky top-2 z-30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl bg-white/80 backdrop-blur-xl p-3 sm:p-4 ring-1 ring-black/5 shadow-sm">
             <div className="px-1">
