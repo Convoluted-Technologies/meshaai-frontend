@@ -325,6 +325,7 @@ export interface Kitchen {
   active: boolean;
   paused?: boolean;
   alarmWebhookConfigured?: boolean;
+  maxRiders?: number;
 }
 
 export interface KitchenCreatePayload {
@@ -484,5 +485,70 @@ export interface AdminAuthRefreshResponse {
   success: true;
   admin: AdminSessionUser;
 }
+
+// ─── Kitchen-Scoped Riders (synced 1:1 with backend RiderDto / RiderCreateRequest) ───
+export interface RiderGuarantor {
+  fullName: string;
+  phone: string;
+  nin: string;
+}
+
+export interface Rider {
+  id: number;
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string;
+  phone: string;
+  email: string;
+  kitchenId: number;
+  kitchenName?: string | null;
+  nin: string;
+  guarantor?: RiderGuarantor | null;
+  active: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface RiderCreatePayload {
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string;
+  phone: string;
+  email: string;
+  kitchenId?: number;
+  nin: string;
+  guarantor: RiderGuarantor;
+}
+
+// ─── Rider Portal Auth & Session (synced 1:1 with backend /api-docs/public) ──
+export interface RiderProfile {
+  id: number;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+  kitchenId: number;
+}
+
+export interface RiderOtpResponse {
+  phone: string;
+  message: string;
+  expiresInSeconds: number;
+}
+
+export interface RiderAuthTokenResponse {
+  accessToken: string;
+  refreshToken: string;
+  tokenType: string;
+  expiresIn: number;
+  rider: RiderProfile;
+}
+
+export interface RiderAuthVerifyResponse {
+  success: true;
+  rider: RiderProfile;
+}
+
+export type RiderTab = 'active' | 'transit' | 'completed';
 
 

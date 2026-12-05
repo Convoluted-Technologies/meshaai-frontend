@@ -30,23 +30,22 @@ export function isOrderStatus(value: string): value is OrderStatus {
 
 /**
  * Valid manual status transitions exposed to Super Admins in `/mshsuper`.
+ * Note: `OUT_FOR_DELIVERY` is owned exclusively by riders pressing GO and is rejected by admin status updates.
  */
 export const ADMIN_TRANSITION_STATUSES: readonly OrderStatus[] = [
   'CONFIRMED',
   'PREPARING',
-  'OUT_FOR_DELIVERY',
   'DELIVERED',
   'CANCELLED',
 ] as const;
 
 /**
  * Forward next-step transitions exposed to Kitchen Operators in `/ops`.
+ * Kitchen ops prepare orders up to `PREPARING`; riders own `OUT_FOR_DELIVERY` and `DELIVERED`.
  */
 export const OPS_NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
   PAID: 'CONFIRMED',
   CONFIRMED: 'PREPARING',
-  PREPARING: 'OUT_FOR_DELIVERY',
-  OUT_FOR_DELIVERY: 'DELIVERED',
 };
 
 /**
@@ -55,8 +54,6 @@ export const OPS_NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
 export const OPS_TRANSITION_LABELS: Partial<Record<OrderStatus, string>> = {
   PAID: 'Mark Confirmed',
   CONFIRMED: 'Start Preparing',
-  PREPARING: 'Out for Delivery',
-  OUT_FOR_DELIVERY: 'Mark Delivered',
 };
 
 /**

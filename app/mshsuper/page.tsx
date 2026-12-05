@@ -28,6 +28,7 @@ import {
 } from "@/lib/orderStatus";
 import { KitchensTab } from "@/components/admin/KitchensTab";
 import { DeliveryFeeRulesSection } from "@/components/admin/DeliveryFeeRulesSection";
+import { RidersSection } from "@/components/admin/RidersSection";
 
 // ─── Status colour helper (shared with /ops) ─────────────────────────────────
 const statusBadge = getOrderStatusBadgeClass;
@@ -122,7 +123,7 @@ function AdminPageContent() {
   }, [isSessionExpiredParam]);
 
   // ── Navigation ────────────────────────────────────────────────────────────
-  type Tab = "dashboard" | "orders" | "products" | "payments" | "customers" | "kitchens" | "users";
+  type Tab = "dashboard" | "orders" | "products" | "payments" | "customers" | "kitchens" | "riders" | "users";
   const [activeTab, setActiveTab] = useState<Tab>("dashboard");
 
   // ── Data ──────────────────────────────────────────────────────────────────
@@ -137,8 +138,6 @@ function AdminPageContent() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [orderSearch, setOrderSearch] = useState("");
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-  const [riderName, setRiderName] = useState("");
-  const [riderPhone, setRiderPhone] = useState("");
 
   // ── Products UI ───────────────────────────────────────────────────────────
   const [productDrawer, setProductDrawer] = useState<
@@ -347,27 +346,6 @@ function AdminPageContent() {
       if (selectedOrder?.id === orderId) setSelectedOrder(data.order);
     } else {
       alert(data.detail || "Status transition failed");
-    }
-  }
-
-  async function handleAssignRider(orderId: string) {
-    if (!riderName || !riderPhone) {
-      alert("Enter rider name and phone before assigning.");
-      return;
-    }
-    const res = await adminFetch(`/api/admin/orders/${orderId}/assign-rider`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ riderName, riderPhone }),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      fetchOrders();
-      setSelectedOrder(data.order);
-      setRiderName("");
-      setRiderPhone("");
-    } else {
-      alert(data.detail || "Assign rider failed");
     }
   }
 
@@ -705,6 +683,7 @@ function AdminPageContent() {
     { id: "payments", icon: "💳", label: "Payments" },
     { id: "customers", icon: "👥", label: "Customers" },
     { id: "kitchens", icon: "🏪", label: "Kitchens" },
+    { id: "riders", icon: "🛵", label: "Riders" },
     { id: "users", icon: "🔑", label: "Users" },
   ];
 
@@ -1021,29 +1000,26 @@ function AdminPageContent() {
                         <p className="font-bold text-white mt-1">{formatNGN(selectedOrder.totalKobo)}</p>
                       </div>
 
-                      {/* Assign rider */}
-                      <div className="space-y-2">
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Assign Rider</p>
-                        <input
-                          type="text"
-                          placeholder="Rider Name"
-                          value={riderName}
-                          onChange={(e) => setRiderName(e.target.value)}
-                          className="w-full text-xs bg-slate-800 border border-slate-700 focus:border-amber-500 rounded-lg px-3 py-2 text-slate-100 outline-none"
-                        />
-                        <input
-                          type="tel"
-                          placeholder="Rider Phone"
-                          value={riderPhone}
-                          onChange={(e) => setRiderPhone(e.target.value)}
-                          className="w-full text-xs bg-slate-800 border border-slate-700 focus:border-amber-500 rounded-lg px-3 py-2 text-slate-100 font-mono outline-none"
-                        />
-                        <button
-                          onClick={() => handleAssignRider(selectedOrder.id)}
-                          className="w-full py-2 bg-slate-700 hover:bg-slate-600 text-amber-400 text-xs font-bold rounded-lg border border-slate-600 transition-colors"
-                        >
-                          Assign / Update Rider
-                        </button>
+                      {/* Rider Dispatch Info (riders self-claim from the Rider Pool) */}
+                      <div className="rounded-xl bg-slate-800/60 border border-slate-700/80 p-3.5 space-y-1 text-xs">
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                          Rider Dispatch
+                        </p>
+                        {selectedOrder.rider?.name ? (
+                          <p className="text-slate-200 font-semibold">
+                            {selectedOrder.rider.name}
+                            {selectedOrder.rider.phone ? (
+                              <span className="font-mono text-slate-400 font-normal ml-1.5">
+                                ({selectedOrder.rider.phone})
+                              </span>
+                            ) : null}
+                          </p>
+                        ) : null}
+                        <p className="text-slate-400 leading-relaxed">
+                          Riders claim prepared orders directly from the Rider Pool and mark{" "}
+                          <span className="text-slate-200 font-semibold">OUT FOR DELIVERY</span>{" "}
+                          upon dispatch.
+                        </p>
                       </div>
 
                       {/* Status transitions */}
@@ -1417,6 +1393,13 @@ function AdminPageContent() {
             />
             <DeliveryFeeRulesSection kitchens={kitchens} />
           </div>
+        )}
+
+        {/* ══════════════════════════════════════════════════════════════════
+            TAB: RIDERS
+        ══════════════════════════════════════════════════════════════════ */}
+        {activeTab === "riders" && (
+          <RidersSection mode="super_admin" kitchens={kitchens} />
         )}
 
         {/* ══════════════════════════════════════════════════════════════════
