@@ -316,6 +316,12 @@ export function RiderShellClient({
           return;
         }
 
+        if (result.deactivated) {
+          clearClientRiderSession();
+          router.replace("/rider/login?deactivated=1");
+          return;
+        }
+
         if (result.expired) {
           clearClientRiderSession();
           router.replace("/rider/login?expired=1");
@@ -421,6 +427,11 @@ export function RiderShellClient({
       const result = await refreshRiderSession();
       if (result.ok) {
         setRider(result.rider);
+        return;
+      }
+      if (result.deactivated) {
+        clearClientRiderSession();
+        router.replace("/rider/login?deactivated=1");
         return;
       }
       if (result.expired) {

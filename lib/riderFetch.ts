@@ -11,8 +11,13 @@
  * - Deduplicates concurrent `401 Unauthorized` responses into a single in-flight
  *   `POST /api/rider/auth/refresh` call (single-flight refresh).
  * - Retries each original request at most once after refresh succeeds (abort-safe).
- * - On unrecoverable `401` (rejected/revoked/deactivated session), clears non-sensitive
- *   `rider_profile` metadata and redirects once to `/rider/login?expired=1`.
+ * - Never classifies a pool `401` as "deactivated" directly:
+ *   1. On `401` from a pool call, refreshes once via `/api/rider/auth/refresh`, then retries once.
+ *   2. If refresh fails with `403 RIDER_INACTIVE`, clears client metadata and redirects once
+ *      to `/rider/login?deactivated=1` (cookies already cleared by refresh BFF).
+ *   3. If refresh fails with `401` (`INVALID_REFRESH_TOKEN`) OR the retried call still returns `401`,
+ *      clears rider cookies (`POST /api/rider/auth/logout` when needed) and redirects once to
+ *      `/rider/login?expired=1` ("Your session has ended. Please log in again.").
  * - On transient `5xx` or offline refresh errors, preserves session metadata so
  *   riders on flaky mobile networks aren't needlessly signed out.
  */
@@ -24,17 +29,18 @@ export const RIDER_PROFILE_STORAGE_KEY = "rider_profile";
 const RIDER_REFRESH_ENDPOINT = "/api/rider/auth/refresh";
 const RIDER_LOGOUT_ENDPOINT = "/api/rider/auth/logout";
 const RIDER_EXPIRED_REDIRECT = "/rider/login?expired=1";
+const RIDER_DEACTIVATED_REDIRECT = "/rider/login?deactivated=1";
 
 export interface RiderFetchOptions extends RequestInit {
   /** Skip automatic 401 refresh & retry (e.g., for explicit auth probes). */
   skipAuthRefresh?: boolean;
-  /** Optional custom handler invoked once on unrecoverable 401 instead of redirecting. */
+  /** Optional custom handler invoked once on unrecoverable 401/403 instead of redirecting. */
   onUnauthorized?: () => void;
 }
 
 export type RiderRefreshResult =
   | { ok: true; rider: RiderProfile | null }
-  | { ok: false; expired: boolean };
+  | { ok: false; expired: boolean; deactivated: boolean; code?: string };
 
 /**
  * Module-scoped single-flight refresh promise shared across all concurrent
@@ -44,7 +50,7 @@ let inFlightRiderRefresh: Promise<RiderRefreshResult> | null = null;
 
 /**
  * Prevents multiple concurrent 401 failures from firing duplicate redirects
- * when a shared refresh promise settles as expired.
+ * when a shared refresh promise settles as expired or deactivated.
  */
 let riderUnauthorizedTriggered = false;
 
@@ -63,6 +69,17 @@ function toFiniteNumber(value: unknown): number | null {
     }
   }
   return null;
+}
+
+function extractErrorCode(data: unknown): string | undefined {
+  if (!isRecord(data)) return undefined;
+  if (typeof data.code === "string" && data.code.trim()) {
+    return data.code.trim();
+  }
+  if (typeof data.errorCode === "string" && data.errorCode.trim()) {
+    return data.errorCode.trim();
+  }
+  return undefined;
 }
 
 /**
@@ -138,7 +155,7 @@ export function clearClientRiderSession(): void {
 }
 
 /**
- * Resets the single-fire unauthorized redirect guard after a successful OTP login.
+ * Resets the single-fire unauthorized redirect guard after a successful login.
  */
 export function resetRiderSessionGuard(): void {
   riderUnauthorizedTriggered = false;
@@ -157,15 +174,20 @@ export async function refreshRiderSession(): Promise<RiderRefreshResult> {
           credentials: "same-origin",
         });
 
+        const data: unknown = await res.json().catch(() => ({}));
+
         if (!res.ok) {
-          // 400/401/403 indicates an expired, revoked, or deactivated rider session;
+          const code = extractErrorCode(data);
+          // Only explicit `403 RIDER_INACTIVE` triggers the deactivated message.
+          const deactivated = res.status === 403 && code === "RIDER_INACTIVE";
+          // 400/401/other-403 indicates an expired or revoked session (cookies cleared by BFF);
           // 5xx indicates a transient backend wakeup where cookies were preserved.
           const expired =
-            res.status === 400 || res.status === 401 || res.status === 403;
-          return { ok: false, expired };
+            !deactivated &&
+            (res.status === 400 || res.status === 401 || res.status === 403);
+          return { ok: false, expired, deactivated, ...(code ? { code } : {}) };
         }
 
-        const data: unknown = await res.json().catch(() => ({}));
         let rider: RiderProfile | null = null;
         if (isRecord(data) && data.rider) {
           rider = sanitizeRiderProfile(data.rider);
@@ -178,7 +200,7 @@ export async function refreshRiderSession(): Promise<RiderRefreshResult> {
         return { ok: true, rider };
       } catch {
         // Network error / offline: treat as transient rather than expired
-        return { ok: false, expired: false };
+        return { ok: false, expired: false, deactivated: false };
       } finally {
         inFlightRiderRefresh = null;
       }
@@ -188,11 +210,26 @@ export async function refreshRiderSession(): Promise<RiderRefreshResult> {
   return inFlightRiderRefresh;
 }
 
-function handleRiderUnauthorized(onUnauthorized?: () => void): void {
+async function handleRiderSessionEnded(
+  reason: "expired" | "deactivated",
+  clearServerCookies: boolean,
+  onUnauthorized?: () => void
+): Promise<void> {
   if (riderUnauthorizedTriggered) return;
   riderUnauthorizedTriggered = true;
 
   clearClientRiderSession();
+
+  if (clearServerCookies) {
+    try {
+      await fetch(RIDER_LOGOUT_ENDPOINT, {
+        method: "POST",
+        credentials: "same-origin",
+      });
+    } catch {
+      // Proceed with redirect even if logout cleanup fails on the network
+    }
+  }
 
   if (onUnauthorized) {
     onUnauthorized();
@@ -200,7 +237,11 @@ function handleRiderUnauthorized(onUnauthorized?: () => void): void {
   }
 
   if (typeof window !== "undefined") {
-    window.location.replace(RIDER_EXPIRED_REDIRECT);
+    window.location.replace(
+      reason === "deactivated"
+        ? RIDER_DEACTIVATED_REDIRECT
+        : RIDER_EXPIRED_REDIRECT
+    );
   }
 }
 
@@ -265,8 +306,10 @@ export async function riderFetch(
   }
 
   if (!refreshResult.ok) {
-    if (refreshResult.expired) {
-      handleRiderUnauthorized(onUnauthorized);
+    if (refreshResult.deactivated) {
+      await handleRiderSessionEnded("deactivated", false, onUnauthorized);
+    } else if (refreshResult.expired) {
+      await handleRiderSessionEnded("expired", false, onUnauthorized);
     }
     return response;
   }
@@ -275,7 +318,8 @@ export async function riderFetch(
   const retryResponse = await fetch(retryInput, requestInit);
 
   if (retryResponse.status === 401 && !fetchInit.signal?.aborted) {
-    handleRiderUnauthorized(onUnauthorized);
+    // Retry still returned 401 after refresh: clear server cookies too and show session-ended
+    await handleRiderSessionEnded("expired", true, onUnauthorized);
   }
 
   return retryResponse;

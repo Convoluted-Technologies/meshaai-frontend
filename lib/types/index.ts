@@ -511,6 +511,22 @@ export interface Rider {
   updatedAt?: string;
 }
 
+/**
+ * One-time creation/reset response shape returned by `POST /api/v1/admin/riders`
+ * and `POST /api/v1/admin/riders/{id}/reset-pin`.
+ * `generatedPin` is a 4-digit string (may start with `0`, e.g. `"0042"`) returned
+ * strictly once and never persisted in table state or browser storage.
+ */
+export interface RiderWithGeneratedPin extends Rider {
+  generatedPin?: string | null;
+}
+
+export interface RiderPinLoginPayload {
+  phone: string;
+  /** Exact 4-digit numeric string (preserves leading zeros, e.g. "0042"). */
+  pin: string;
+}
+
 export interface RiderCreatePayload {
   firstName: string;
   lastName: string;

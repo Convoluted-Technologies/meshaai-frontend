@@ -17,9 +17,15 @@ import type { RiderAuthVerifyResponse } from '@/lib/types';
 /**
  * POST /api/rider/auth/refresh
  * Reads the `httpOnly` `rider_refresh_token` cookie, exchanges it via
- * `POST /api/v1/rider/auth/session/refresh`, rotates both rider cookies on `200`,
- * clears cookies + returns `401` on `400`/`401`/`403` (including deactivated riders),
- * and preserves cookies on transient `5xx` or network failures.
+ * `POST /api/v1/rider/auth/session/refresh`, and:
+ * - On `200 OK`: rotates both `httpOnly` rider cookies and returns `{ success: true, rider }`.
+ * - On `403` (e.g. `403 RIDER_INACTIVE`): clears both cookies and preserves HTTP `403`
+ *   plus the upstream `code` so clients only display the deactivated message for genuine
+ *   `403 RIDER_INACTIVE` responses.
+ * - On `400`/`401` (e.g. `401 INVALID_REFRESH_TOKEN` after an admin PIN reset): clears both
+ *   cookies and returns `401` with the preserved code (defaulting to `INVALID_REFRESH_TOKEN`).
+ * - On transient `5xx` or network errors: preserves cookies so flaky mobile networks do not
+ *   needlessly sign the rider out.
  */
 export async function POST(req: NextRequest) {
   const instance = '/api/rider/auth/refresh';
@@ -27,12 +33,13 @@ export async function POST(req: NextRequest) {
 
   if (!refreshToken) {
     const response = createRiderProblemResponse(
-      { code: 'SESSION_EXPIRED' },
+      { code: 'INVALID_REFRESH_TOKEN' },
       401,
-      'Session Expired',
-      'Your session ended — please sign in again.',
+      'Session Ended',
+      'Your session has ended. Please log in again.',
       instance
     );
+    response.headers.set('Cache-Control', 'no-store');
     clearRiderAuthCookies(response);
     return response;
   }
@@ -46,8 +53,33 @@ export async function POST(req: NextRequest) {
     const raw = await parseRiderJsonSafe(res);
 
     if (!res.ok) {
-      // Explicitly rejected refresh token or deactivated rider: wipe cookies and return 401
-      if (res.status === 400 || res.status === 401 || res.status === 403) {
+      if (res.status === 403) {
+        const rawProblem = raw as RiderProblemPayload;
+        const resolvedCode =
+          rawProblem.code ||
+          rawProblem.errorCode ||
+          rawProblem.properties?.code ||
+          rawProblem.properties?.errorCode;
+
+        const problemPayload: RiderProblemPayload = {
+          ...rawProblem,
+          status: 403,
+          ...(resolvedCode ? { code: resolvedCode } : {}),
+        };
+
+        const response = createRiderProblemResponse(
+          problemPayload,
+          403,
+          'Account Deactivated',
+          'Your rider account has been deactivated. Contact your kitchen manager.',
+          instance
+        );
+        response.headers.set('Cache-Control', 'no-store');
+        clearRiderAuthCookies(response);
+        return response;
+      }
+
+      if (res.status === 400 || res.status === 401) {
         const rawProblem = raw as RiderProblemPayload;
         const problemPayload: RiderProblemPayload = {
           ...rawProblem,
@@ -57,27 +89,30 @@ export async function POST(req: NextRequest) {
             rawProblem.errorCode ||
             rawProblem.properties?.code ||
             rawProblem.properties?.errorCode ||
-            'SESSION_EXPIRED',
+            'INVALID_REFRESH_TOKEN',
         };
         const response = createRiderProblemResponse(
           problemPayload,
           401,
-          'Session Expired',
-          'Your session ended — please sign in again.',
+          'Session Ended',
+          'Your session has ended. Please log in again.',
           instance
         );
+        response.headers.set('Cache-Control', 'no-store');
         clearRiderAuthCookies(response);
         return response;
       }
 
       // Preserve existing cookies on transient 5xx / 504 backend wakeups
-      return createRiderProblemResponse(
+      const transient = createRiderProblemResponse(
         raw as RiderProblemPayload,
         res.status,
         'Session Refresh Unavailable',
         'Unable to refresh your session right now. Please try again.',
         instance
       );
+      transient.headers.set('Cache-Control', 'no-store');
+      return transient;
     }
 
     const auth = raw as BackendRiderAuthResponse;
@@ -98,7 +133,11 @@ export async function POST(req: NextRequest) {
       rider,
     };
 
-    const response = NextResponse.json(payload);
+    const response = NextResponse.json(payload, {
+      headers: {
+        'Cache-Control': 'no-store',
+      },
+    });
     setRiderAuthCookies(response, auth);
     return response;
   } catch (err: unknown) {
@@ -107,12 +146,14 @@ export async function POST(req: NextRequest) {
         ? err.message
         : 'Unable to reach authentication service.';
     // Preserve cookies on transient transport failures
-    return createRiderProblemResponse(
+    const transportErr = createRiderProblemResponse(
       undefined,
       502,
       'Session Refresh Error',
       detail,
       instance
     );
+    transportErr.headers.set('Cache-Control', 'no-store');
+    return transportErr;
   }
 }

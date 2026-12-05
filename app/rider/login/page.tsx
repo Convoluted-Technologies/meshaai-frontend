@@ -24,17 +24,22 @@ function RiderLoginFallback() {
 /**
  * `/rider/login` Server Component entry.
  * Redirects already-authenticated riders straight to `/rider` unless `?expired=1`
- * is present, and wraps `<RiderLoginClient />` (`useSearchParams`) in `<Suspense>`.
+ * or `?deactivated=1` is present, and wraps `<RiderLoginClient />` (`useSearchParams`)
+ * in `<Suspense>`.
  */
 export default async function RiderLoginPage({
   searchParams,
 }: RiderLoginPageProps) {
   const resolvedSearchParams = await searchParams;
   const expiredRaw = resolvedSearchParams.expired;
+  const deactivatedRaw = resolvedSearchParams.deactivated;
   const isExpired =
     expiredRaw === "1" || (Array.isArray(expiredRaw) && expiredRaw.includes("1"));
+  const isDeactivated =
+    deactivatedRaw === "1" ||
+    (Array.isArray(deactivatedRaw) && deactivatedRaw.includes("1"));
 
-  if (!isExpired) {
+  if (!isExpired && !isDeactivated) {
     const cookieStore = await cookies();
     const hasAccessCookie = Boolean(
       cookieStore.get(RIDER_ACCESS_COOKIE)?.value?.trim()
