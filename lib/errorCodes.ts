@@ -37,9 +37,25 @@ const ERROR_MESSAGES: Record<string, string> = {
   INVALID_EXCHANGE_RATE:    'Foreign currency exchange rate unavailable for this checkout.',
   INVALID_CURRENCY:         'Invalid currency code. Please select a valid 3-letter currency code (e.g. NGN, USD).',
 
+  // Riders & Delivery Fulfilment
+  INVALID_CREDENTIALS:      'Incorrect phone number or PIN.',
+  RIDER_PIN_LOCKED:         'Too many incorrect PINs. Ask your kitchen manager to reset your PIN.',
+  INVALID_REFRESH_TOKEN:    'Your session has ended. Please log in again.',
+  RIDER_INACTIVE:           'Your rider account has been deactivated. Contact your kitchen manager.',
+  RIDER_LIMIT_REACHED:      'This kitchen has reached its maximum number of active riders. Contact an admin if you need the limit increased.',
+  RIDER_ON_TRANSIT:         'This rider is currently delivering an order. They must complete or cancel the delivery before they can be deactivated.',
+  RIDER_NOT_FOUND:          'Rider not found or not assigned to your kitchen.',
+  RIDER_UNDERAGE:           'Rider must be at least 18 years old to be onboarded.',
+  INVALID_NIN:              'Please enter a valid 11-digit National Identification Number (NIN).',
+  RIDER_PHONE_ALREADY_EXISTS: 'A rider with this phone number is already registered.',
+  ORDER_TAKEN:              'Another rider just picked up this order.',
+  NOT_AT_CUSTOMER_LOCATION: 'You appear to be more than 100m from the delivery pin. Move closer to the customer and try again.',
+  RIDER_DEACTIVATED:        'Your rider account has been deactivated. Contact your kitchen manager.',
+  RIDER_UNAUTHORIZED:       'Your session has ended. Please log in again.',
+
   // Session
-  SESSION_EXPIRED:          'Your session has expired. Please log in again.',
-  SESSION_REVOKED:          'Your session has expired. Please log in again.',
+  SESSION_EXPIRED:          'Your session has ended. Please log in again.',
+  SESSION_REVOKED:          'Your session has ended. Please log in again.',
 
   // Generic HTTP
   UNAUTHORIZED:             'Authentication required to perform this action.',

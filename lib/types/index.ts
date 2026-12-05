@@ -102,6 +102,8 @@ export interface Order {
   location: OrderLocation;
   note?: string;
   status: OrderStatus;
+  deliveryMode?: string;
+  scheduledFor?: string;
   paymentTxRef: string;
   idempotencyKey?: string;
   rider?: RiderInfo;
@@ -325,6 +327,7 @@ export interface Kitchen {
   active: boolean;
   paused?: boolean;
   alarmWebhookConfigured?: boolean;
+  maxRiders?: number;
 }
 
 export interface KitchenCreatePayload {
@@ -483,6 +486,121 @@ export interface AdminSessionUser {
 export interface AdminAuthRefreshResponse {
   success: true;
   admin: AdminSessionUser;
+}
+
+// ─── Kitchen-Scoped Riders (synced 1:1 with backend RiderDto / RiderCreateRequest) ───
+export interface RiderGuarantor {
+  fullName: string;
+  phone: string;
+  nin: string;
+}
+
+export interface Rider {
+  id: number;
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string;
+  phone: string;
+  email: string;
+  kitchenId: number;
+  kitchenName?: string | null;
+  nin: string;
+  guarantor?: RiderGuarantor | null;
+  active: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/**
+ * One-time creation/reset response shape returned by `POST /api/v1/admin/riders`
+ * and `POST /api/v1/admin/riders/{id}/reset-pin`.
+ * `generatedPin` is a 4-digit string (may start with `0`, e.g. `"0042"`) returned
+ * strictly once and never persisted in table state or browser storage.
+ */
+export interface RiderWithGeneratedPin extends Rider {
+  generatedPin?: string | null;
+}
+
+export interface RiderPinLoginPayload {
+  phone: string;
+  /** Exact 4-digit numeric string (preserves leading zeros, e.g. "0042"). */
+  pin: string;
+}
+
+export interface RiderCreatePayload {
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string;
+  phone: string;
+  email: string;
+  kitchenId?: number;
+  nin: string;
+  guarantor: RiderGuarantor;
+}
+
+// ─── Rider Portal Auth & Session (synced 1:1 with backend /api-docs/public) ──
+export interface RiderProfile {
+  id: number;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+  kitchenId: number;
+}
+
+export interface RiderOtpResponse {
+  phone: string;
+  message: string;
+  expiresInSeconds: number;
+}
+
+export interface RiderAuthTokenResponse {
+  accessToken: string;
+  refreshToken: string;
+  tokenType: string;
+  expiresIn: number;
+  rider: RiderProfile;
+}
+
+export interface RiderAuthVerifyResponse {
+  success: true;
+  rider: RiderProfile;
+}
+
+export type RiderTab = 'active' | 'transit' | 'completed';
+export type RiderPoolTab = RiderTab;
+
+// ─── Rider Delivery Pool & Actions (synced 1:1 with /api-docs/public) ────────
+export interface RiderPoolOrder {
+  id: number;
+  code: string;
+  status: OrderStatus;
+  customerName?: string | null;
+  customerPhone?: string | null;
+  deliveryAddress?: string | null;
+  deliveryLandmark?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  confirmedAt?: string | null;
+  createdAt?: string | null;
+}
+
+export interface RiderPoolResponse {
+  orders: RiderPoolOrder[];
+  nextOpeningAt: string | null;
+}
+
+export interface RiderDeliveredPayload {
+  latitude: number;
+  longitude: number;
+}
+
+export interface RiderCancelPayload {
+  reason: string;
+}
+
+export interface RiderOrderActionResponse {
+  order: RiderPoolOrder;
 }
 
 
