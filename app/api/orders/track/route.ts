@@ -94,6 +94,8 @@ export async function GET(req: NextRequest) {
       location: { lat: 0, lng: 0, address: '', landmark: '' },
       status: statusData.status,
       paymentStatus: statusData.paymentStatus,
+      deliveryMode: statusData.deliveryMode,
+      scheduledFor: statusData.scheduledFor,
       paymentTxRef: '',
       auditTrail: [],
       createdAt: new Date().toISOString(),
