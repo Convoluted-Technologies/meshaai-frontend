@@ -1,9 +1,11 @@
 "use client";
 
-import { Suspense, useState, useEffect } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AdminSessionUser,
+  FeedbackItem,
+  FeedbackPageResponse,
   Kitchen,
   Order,
   OrderStatus,
@@ -29,6 +31,48 @@ import {
 import { KitchensTab } from "@/components/admin/KitchensTab";
 import { DeliveryFeeRulesSection } from "@/components/admin/DeliveryFeeRulesSection";
 import { RidersSection } from "@/components/admin/RidersSection";
+import { FeedbackSection } from "@/components/admin/FeedbackSection";
+
+const FEEDBACK_LAST_SEEN_KEY = "Meeshaai_admin_feedback_last_seen_at";
+const FEEDBACK_EPOCH_ISO = "1970-01-01T00:00:00.000Z";
+
+function readStoredFeedbackLastSeenMs(): number | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(FEEDBACK_LAST_SEEN_KEY);
+    if (!raw) return null;
+    const parsed = Date.parse(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredFeedbackLastSeenIso(iso: string): number | null {
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return null;
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(FEEDBACK_LAST_SEEN_KEY, new Date(parsed).toISOString());
+    } catch {
+      // Ignore storage quota exceptions
+    }
+  }
+  return parsed;
+}
+
+function getNewestFeedbackIso(items: FeedbackItem[]): string | null {
+  let bestIso: string | null = null;
+  let bestMs = -Infinity;
+  for (const item of items) {
+    const ms = Date.parse(item.createdAt);
+    if (Number.isFinite(ms) && ms > bestMs) {
+      bestMs = ms;
+      bestIso = item.createdAt;
+    }
+  }
+  return bestIso;
+}
 
 // ─── Status colour helper (shared with /ops) ─────────────────────────────────
 const statusBadge = getOrderStatusBadgeClass;
@@ -97,6 +141,12 @@ function AdminPageContent() {
           clearClientAdminSession();
           return;
         }
+        const rawLastSeen = readStoredFeedbackLastSeenMs();
+        if (rawLastSeen !== null) {
+          feedbackLastSeenRef.current = rawLastSeen;
+          setFeedbackLastSeenMs(rawLastSeen);
+          setFeedbackVisitSeenAtMs(rawLastSeen);
+        }
         const raw = localStorage.getItem(ADMIN_SESSION_STORAGE_KEY);
         if (!raw) return;
         const parsed: unknown = JSON.parse(raw);
@@ -123,8 +173,9 @@ function AdminPageContent() {
   }, [isSessionExpiredParam]);
 
   // ── Navigation ────────────────────────────────────────────────────────────
-  type Tab = "dashboard" | "orders" | "products" | "payments" | "customers" | "kitchens" | "riders" | "users";
+  type Tab = "dashboard" | "orders" | "products" | "payments" | "customers" | "kitchens" | "riders" | "feedback" | "users";
   const [activeTab, setActiveTab] = useState<Tab>("dashboard");
+  const activeTabRef = useRef<Tab>("dashboard");
 
   // ── Data ──────────────────────────────────────────────────────────────────
   const [orders, setOrders] = useState<Order[]>([]);
@@ -133,6 +184,17 @@ function AdminPageContent() {
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [metrics, setMetrics] = useState<any>(null);
+
+  // ── Customer Feedback & Unread Notification State ─────────────────────────
+  const [feedbackItems, setFeedbackItems] = useState<FeedbackItem[]>([]);
+  const [feedbackTotalElements, setFeedbackTotalElements] = useState(0);
+  const [feedbackTotalPages, setFeedbackTotalPages] = useState(0);
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [feedbackLastSeenMs, setFeedbackLastSeenMs] = useState<number | null>(null);
+  const feedbackLastSeenRef = useRef<number | null>(null);
+  const [feedbackVisitSeenAtMs, setFeedbackVisitSeenAtMs] = useState<number | null>(null);
+  const [feedbackBannerDismissed, setFeedbackBannerDismissed] = useState(false);
 
   // ── Orders UI ─────────────────────────────────────────────────────────────
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -233,6 +295,13 @@ function AdminPageContent() {
       await logoutAdminSession();
       setLoggedIn(false);
       setAdminUser(null);
+      activeTabRef.current = "dashboard";
+      setActiveTab("dashboard");
+      setFeedbackItems([]);
+      setFeedbackTotalElements(0);
+      setFeedbackTotalPages(0);
+      setFeedbackError(null);
+      setFeedbackBannerDismissed(false);
       router.replace("/mshsuper");
     } finally {
       setSigningOut(false);
@@ -261,6 +330,137 @@ function AdminPageContent() {
     fetchDashboard();
     fetchKitchens();
     fetchOpsUsers();
+    void fetchFeedbackSummary();
+  }
+
+  /**
+   * Fetches page 0 of customer feedback once on `/mshsuper` login/boot (no
+   * background polling) so the Feedback tab badge and alert banner stay accurate.
+   */
+  async function fetchFeedbackSummary() {
+    setFeedbackLoading(true);
+    setFeedbackError(null);
+    try {
+      const res = await adminFetch(
+        "/api/admin/feedback?page=0&size=20&sort=createdAt,desc"
+      );
+      const data: unknown = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const problem =
+          typeof data === "object" && data !== null && !Array.isArray(data)
+            ? (data as { code?: string; detail?: string; message?: string; title?: string })
+            : null;
+        setFeedbackError(
+          resolveErrorMessage(problem, "Unable to load customer feedback.")
+        );
+        return;
+      }
+
+      const payload =
+        typeof data === "object" && data !== null && !Array.isArray(data)
+          ? (data as Partial<FeedbackPageResponse>)
+          : {};
+      const items = Array.isArray(payload.items) ? payload.items : [];
+      setFeedbackItems(items);
+      setFeedbackTotalElements(
+        typeof payload.totalElements === "number"
+          ? payload.totalElements
+          : items.length
+      );
+      setFeedbackTotalPages(
+        typeof payload.totalPages === "number"
+          ? payload.totalPages
+          : items.length > 0
+            ? 1
+            : 0
+      );
+      setFeedbackBannerDismissed(false);
+
+      if (activeTabRef.current === "feedback") {
+        const newestIso = getNewestFeedbackIso(items);
+        if (newestIso) {
+          const previous = feedbackLastSeenRef.current;
+          const parsed = writeStoredFeedbackLastSeenIso(newestIso);
+          if (parsed !== null) {
+            const effectiveMs = previous !== null ? Math.max(previous, parsed) : parsed;
+            feedbackLastSeenRef.current = effectiveMs;
+            setFeedbackVisitSeenAtMs(previous);
+            setFeedbackLastSeenMs(effectiveMs);
+          }
+        }
+      }
+    } catch {
+      setFeedbackError("Network error while loading customer feedback.");
+    } finally {
+      setFeedbackLoading(false);
+    }
+  }
+
+  const markFeedbackSeen = useCallback(
+    (newestIso?: string | null, keepVisitHighlights = false) => {
+      const targetIso =
+        newestIso ||
+        getNewestFeedbackIso(feedbackItems) ||
+        FEEDBACK_EPOCH_ISO;
+      const previous = feedbackLastSeenMs;
+      const updated = writeStoredFeedbackLastSeenIso(targetIso);
+      const effectiveMs =
+        updated !== null
+          ? previous !== null
+            ? Math.max(previous, updated)
+            : updated
+          : previous;
+
+      if (keepVisitHighlights) {
+        setFeedbackVisitSeenAtMs(previous);
+      } else {
+        setFeedbackVisitSeenAtMs(effectiveMs);
+      }
+      if (effectiveMs !== null) {
+        feedbackLastSeenRef.current = effectiveMs;
+        setFeedbackLastSeenMs(effectiveMs);
+      }
+      setFeedbackBannerDismissed(true);
+    },
+    [feedbackItems, feedbackLastSeenMs]
+  );
+
+  const handleLatestFeedbackSync = useCallback(
+    (payload: {
+      items: FeedbackItem[];
+      totalElements: number;
+      totalPages: number;
+    }) => {
+      setFeedbackItems(payload.items);
+      setFeedbackTotalElements(payload.totalElements);
+      setFeedbackTotalPages(payload.totalPages);
+      setFeedbackError(null);
+
+      // Advance visit watermark only when genuinely newer feedback arrives so toggling
+      // category filters back to All does not prematurely clear current-visit "New" pills.
+      const newestIso = getNewestFeedbackIso(payload.items);
+      if (newestIso) {
+        const previous = feedbackLastSeenRef.current;
+        const parsed = Date.parse(newestIso);
+        if (Number.isFinite(parsed) && (previous === null || parsed > previous)) {
+          const written = writeStoredFeedbackLastSeenIso(newestIso);
+          if (written !== null) {
+            feedbackLastSeenRef.current = written;
+            setFeedbackVisitSeenAtMs(previous);
+            setFeedbackLastSeenMs(written);
+          }
+        }
+      }
+    },
+    []
+  );
+
+  function handleSelectTab(nextTab: Tab) {
+    activeTabRef.current = nextTab;
+    if (nextTab === "feedback") {
+      markFeedbackSeen(getNewestFeedbackIso(feedbackItems), true);
+    }
+    setActiveTab(nextTab);
   }
 
   async function fetchOrders() {
@@ -676,7 +876,24 @@ function AdminPageContent() {
   // MAIN DASHBOARD
   // ────────────────────────────────────────────────────────────────────────
 
-  const TABS: { id: Tab; icon: string; label: string; badge?: number }[] = [
+  const unreadFeedbackItems = feedbackItems.filter((item) => {
+    if (feedbackLastSeenMs === null) return true;
+    const ms = Date.parse(item.createdAt);
+    return Number.isFinite(ms) && ms > feedbackLastSeenMs;
+  });
+  const unreadFeedbackCount = unreadFeedbackItems.length;
+  const unreadComplaintsCount = unreadFeedbackItems.filter(
+    (item) => item.category === "COMPLAINT"
+  ).length;
+  const feedbackBadge: number | string | undefined =
+    unreadFeedbackCount === 0
+      ? undefined
+      : unreadFeedbackCount >= feedbackItems.length &&
+          feedbackTotalElements > feedbackItems.length
+        ? `${unreadFeedbackCount}+`
+        : unreadFeedbackCount;
+
+  const TABS: { id: Tab; icon: string; label: string; badge?: number | string }[] = [
     { id: "dashboard", icon: "📊", label: "Dashboard" },
     { id: "orders", icon: "📦", label: "Orders", badge: orders.filter((o) => o.status === "PAID" || o.status === "CONFIRMED").length || undefined },
     { id: "products", icon: "🍳", label: "Products" },
@@ -684,6 +901,7 @@ function AdminPageContent() {
     { id: "customers", icon: "👥", label: "Customers" },
     { id: "kitchens", icon: "🏪", label: "Kitchens" },
     { id: "riders", icon: "🛵", label: "Riders" },
+    { id: "feedback", icon: "💬", label: "Feedback", badge: feedbackBadge },
     { id: "users", icon: "🔑", label: "Users" },
   ];
 
@@ -708,7 +926,7 @@ function AdminPageContent() {
             {TABS.map((t) => (
               <button
                 key={t.id}
-                onClick={() => setActiveTab(t.id)}
+                onClick={() => handleSelectTab(t.id)}
                 className={`relative px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
                   activeTab === t.id
                     ? "bg-amber-500 text-slate-950 shadow-md shadow-amber-500/25"
@@ -718,7 +936,7 @@ function AdminPageContent() {
                 <span>{t.icon}</span>
                 <span>{t.label}</span>
                 {t.badge ? (
-                  <span className="w-4 h-4 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center">
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center">
                     {t.badge}
                   </span>
                 ) : null}
@@ -747,7 +965,7 @@ function AdminPageContent() {
           {TABS.map((t) => (
             <button
               key={t.id}
-              onClick={() => setActiveTab(t.id)}
+              onClick={() => handleSelectTab(t.id)}
               className={`relative px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1 shrink-0 ${
                 activeTab === t.id
                   ? "bg-amber-500 text-slate-950"
@@ -757,7 +975,7 @@ function AdminPageContent() {
               <span>{t.icon}</span>
               <span>{t.label}</span>
               {t.badge ? (
-                <span className="w-4 h-4 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center">
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center">
                   {t.badge}
                 </span>
               ) : null}
@@ -768,6 +986,63 @@ function AdminPageContent() {
 
       {/* ── Page Content ─────────────────────────────────────────────────── */}
       <main className="max-w-screen-xl mx-auto px-4 sm:px-6 py-8 pb-16">
+        {/* Dismissible Customer Feedback Arrival Banner */}
+        {activeTab !== "feedback" &&
+          unreadFeedbackCount > 0 &&
+          !feedbackBannerDismissed && (
+            <div
+              role="status"
+              aria-live="polite"
+              className={`mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-xs ${
+                unreadComplaintsCount > 0
+                  ? "bg-red-500/10 border-red-500/35 text-red-100"
+                  : "bg-amber-500/10 border-amber-500/30 text-amber-100"
+              }`}
+            >
+              <div className="space-y-0.5">
+                <p className="font-black text-sm text-white">
+                  {feedbackBadge ?? unreadFeedbackCount} unseen customer feedback submission
+                  {unreadFeedbackCount !== 1 || typeof feedbackBadge === "string"
+                    ? "s"
+                    : ""}
+                  {unreadComplaintsCount > 0
+                    ? ` (${unreadComplaintsCount}${typeof feedbackBadge === "string" && unreadComplaintsCount >= feedbackItems.length ? "+" : ""} complaint${unreadComplaintsCount !== 1 ? "s" : ""})`
+                    : ""}
+                </p>
+                <p className="text-xs opacity-85">
+                  {unreadComplaintsCount > 0
+                    ? "Urgent customer complaints are waiting for review in the Feedback inbox."
+                    : "New customer enquiries, suggestions, or compliments have arrived."}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab("feedback")}
+                  className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition-colors"
+                >
+                  View Feedback
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    markFeedbackSeen(getNewestFeedbackIso(feedbackItems))
+                  }
+                  className="px-3 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold text-xs transition-colors"
+                >
+                  Mark all seen
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFeedbackBannerDismissed(true)}
+                  aria-label="Dismiss feedback notification"
+                  className="px-2 py-1.5 rounded-lg text-slate-300 hover:text-white transition-colors"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          )}
 
         {/* ══════════════════════════════════════════════════════════════════
             TAB: DASHBOARD
@@ -816,7 +1091,7 @@ function AdminPageContent() {
               <div className="p-5 border-b border-slate-800 flex items-center justify-between">
                 <h2 className="font-bold text-white text-sm">Recent Orders</h2>
                 <button
-                  onClick={() => setActiveTab("orders")}
+                  onClick={() => handleSelectTab("orders")}
                   className="text-xs text-amber-400 hover:text-amber-300 font-semibold transition-colors"
                 >
                   View all →
@@ -1400,6 +1675,22 @@ function AdminPageContent() {
         ══════════════════════════════════════════════════════════════════ */}
         {activeTab === "riders" && (
           <RidersSection mode="super_admin" kitchens={kitchens} />
+        )}
+
+        {/* ══════════════════════════════════════════════════════════════════
+            TAB: FEEDBACK
+        ══════════════════════════════════════════════════════════════════ */}
+        {activeTab === "feedback" && (
+          <FeedbackSection
+            initialItems={feedbackItems}
+            initialTotalElements={feedbackTotalElements}
+            initialTotalPages={feedbackTotalPages}
+            initialError={feedbackError}
+            previousSeenAtMs={feedbackVisitSeenAtMs}
+            parentLoading={feedbackLoading}
+            onMarkAllSeen={(newestIso) => markFeedbackSeen(newestIso, false)}
+            onLatestSync={handleLatestFeedbackSync}
+          />
         )}
 
         {/* ══════════════════════════════════════════════════════════════════
