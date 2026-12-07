@@ -13,7 +13,6 @@ import {
   AlertCircle,
   Bike,
   CheckCircle2,
-  Clock,
   ExternalLink,
   LogOut,
   Moon,
@@ -22,7 +21,6 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
-import { usePolling } from "@/hooks/usePolling";
 import { resolveErrorMessage } from "@/lib/errorCodes";
 import {
   clearClientRiderSession,
@@ -72,7 +70,6 @@ const RIDER_TABS: readonly TabConfig[] = [
   { id: "completed", label: "Completed" },
 ] as const;
 
-const RIDER_POOL_POLL_MS = 10_000;
 const TOAST_AUTO_DISMISS_MS = 6_000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -194,11 +191,10 @@ function requestSingleGpsFix(): Promise<{ latitude: number; longitude: number }>
  * Minimalist, thumb-friendly mobile rider workspace (`/rider`).
  *
  * Architectural notes:
- * - Polls ONLY the currently selected tab (`GET /api/rider/pool?tab={activeTab}`)
- *   every 10 seconds via `usePolling` + `riderFetch` (1 request per tick).
- * - Automatically pauses background 10s ticks and `visibilitychange` polls until
- *   `nextOpeningAt` during closed kitchen hours, while explicit manual tab switches,
- *   Refresh taps, and post-action reconciliations still trigger a single on-demand fetch.
+ * - Fetches ONLY the currently selected tab (`GET /api/rider/pool?tab={activeTab}`)
+ *   on demand: once on initial mount/hydration, when switching tabs, after order
+ *   actions (GO / Delivered / Cancel), and whenever the rider taps the Reload icon.
+ * - Zero background interval polling or `visibilitychange` auto-fetches.
  * - Recovers `rider_profile` silently via single-flight `POST /api/rider/auth/refresh`
  *   when `httpOnly` cookies exist without cached localStorage metadata.
  */
@@ -214,7 +210,7 @@ export function RiderShellClient({
   const [signingOut, setSigningOut] = useState(false);
   const signingOutRef = useRef(false);
 
-  // ── Tab & pool state (caches visited tabs for badge counts; polls active tab only) ──
+  // ── Tab & pool state (caches visited tabs for badge counts; fetches active tab on demand) ──
   const [activeTab, setActiveTab] = useState<RiderPoolTab>(initialTab);
   const activeTabRef = useRef<RiderPoolTab>(initialTab);
 
@@ -236,6 +232,11 @@ export function RiderShellClient({
     completed: false,
   });
   const [nextOpeningAt, setNextOpeningAt] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [poolError, setPoolError] = useState<string | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
+  const fetchControllerRef = useRef<AbortController | null>(null);
+  const fetchSeqRef = useRef(0);
 
   // ── Per-order action locks, inline card errors, Maps fallback, modal & toast ──
   const [busyByOrderId, setBusyByOrderId] = useState<
@@ -341,81 +342,108 @@ export function RiderShellClient({
     };
   }, [router]);
 
-  // ── Single-tab pool fetcher consumed by 10s `usePolling` ───────────────────
-  const fetchActiveTabPool = useCallback(async (signal: AbortSignal) => {
+  // ── On-demand single-tab pool fetcher (initial load, tab switch, actions, manual reload) ──
+  const refreshPool = useCallback(async () => {
     const requestedTab = activeTabRef.current;
 
-    let res: Response;
+    fetchControllerRef.current?.abort();
+    const controller = new AbortController();
+    fetchControllerRef.current = controller;
+    const seq = ++fetchSeqRef.current;
+
+    setIsRefreshing(true);
+
     try {
-      res = await riderFetch(
-        `/api/rider/pool?tab=${encodeURIComponent(requestedTab)}`,
-        {
-          method: "GET",
-          signal,
+      let res: Response;
+      try {
+        res = await riderFetch(
+          `/api/rider/pool?tab=${encodeURIComponent(requestedTab)}`,
+          {
+            method: "GET",
+            signal: controller.signal,
+          }
+        );
+      } catch (err: unknown) {
+        if (
+          controller.signal.aborted ||
+          (err instanceof DOMException && err.name === "AbortError") ||
+          (err instanceof Error && err.name === "AbortError")
+        ) {
+          return;
         }
-      );
-    } catch (err: unknown) {
-      if (
-        signal.aborted ||
-        (err instanceof DOMException && err.name === "AbortError") ||
-        (err instanceof Error && err.name === "AbortError")
-      ) {
-        throw err;
+        if (seq === fetchSeqRef.current) {
+          setPoolError(
+            "Unable to reach Meeshaai right now. Check your signal and tap retry."
+          );
+        }
+        return;
       }
-      throw new Error(
-        "Unable to reach Meeshaai right now. Check your signal and tap retry."
+
+      const data: unknown = await res.json().catch(() => ({}));
+      if (controller.signal.aborted || seq !== fetchSeqRef.current) return;
+
+      if (!res.ok) {
+        const problem = isRecord(data) ? data : null;
+        setPoolError(
+          resolveErrorMessage(
+            problem,
+            "Unable to load deliveries right now. Tap refresh to retry."
+          )
+        );
+        return;
+      }
+
+      const payload = isRecord(data) ? (data as Partial<RiderPoolResponse>) : {};
+      const nextOrders = Array.isArray(payload.orders) ? payload.orders : [];
+      const futureOpening = parseFutureIso(payload.nextOpeningAt);
+
+      setOrdersByTab((prev) => ({
+        ...prev,
+        [requestedTab]: nextOrders,
+      }));
+      loadedTabsRef.current[requestedTab] = true;
+      setLoadedTabs((prev) =>
+        prev[requestedTab] ? prev : { ...prev, [requestedTab]: true }
       );
+      setNextOpeningAt(futureOpening);
+      setPoolError(null);
+      setLastUpdatedAt(new Date());
+    } finally {
+      if (seq === fetchSeqRef.current) {
+        setIsRefreshing(false);
+      }
     }
-
-    const data: unknown = await res.json().catch(() => ({}));
-    if (signal.aborted) return;
-
-    if (!res.ok) {
-      const problem = isRecord(data) ? data : null;
-      throw new Error(
-        resolveErrorMessage(
-          problem,
-          "Unable to load deliveries right now. Tap refresh to retry."
-        )
-      );
-    }
-
-    const payload = isRecord(data) ? (data as Partial<RiderPoolResponse>) : {};
-    const nextOrders = Array.isArray(payload.orders) ? payload.orders : [];
-    const futureOpening = parseFutureIso(payload.nextOpeningAt);
-
-    setOrdersByTab((prev) => ({
-      ...prev,
-      [requestedTab]: nextOrders,
-    }));
-    loadedTabsRef.current[requestedTab] = true;
-    setLoadedTabs((prev) =>
-      prev[requestedTab] ? prev : { ...prev, [requestedTab]: true }
-    );
-    setNextOpeningAt(futureOpening);
   }, []);
 
-  const pollingEnabled = !hydrating && Boolean(rider) && !signingOut;
+  const poolReady = !hydrating && Boolean(rider) && !signingOut;
 
-  const polling = usePolling(fetchActiveTabPool, {
-    intervalMs: RIDER_POOL_POLL_MS,
-    enabled: pollingEnabled,
-    fetchOnEnable: true,
-    pauseUntil: nextOpeningAt,
-  });
+  // Trigger a single initial load once the rider session is hydrated (no background polling)
+  useEffect(() => {
+    if (!poolReady) return;
+    let active = true;
+    queueMicrotask(() => {
+      if (active) {
+        void refreshPool();
+      }
+    });
+    return () => {
+      active = false;
+      fetchControllerRef.current?.abort();
+    };
+  }, [poolReady, refreshPool]);
 
-  // ── Explicit tab switch (triggers one on-demand fetch even during closed hours) ──
+  // ── Explicit tab switch (loads the newly selected tab on demand) ───────────
   const selectTab = useCallback(
     (nextTab: RiderPoolTab) => {
       if (nextTab === activeTabRef.current) return;
       activeTabRef.current = nextTab;
       setActiveTab(nextTab);
-      polling.clearError();
-      if (pollingEnabled) {
-        void polling.refresh({ force: true });
+      setPoolError(null);
+      if (poolReady) {
+        void refreshPool();
       }
     },
-    [polling, pollingEnabled]
+    [poolReady, refreshPool]
   );
 
   // ── Manual Refresh button ──────────────────────────────────────────────────
@@ -445,8 +473,8 @@ export function RiderShellClient({
       return;
     }
 
-    await polling.refresh({ force: true });
-  }, [polling, rider, router, signingOut]);
+    await refreshPool();
+  }, [refreshPool, rider, router, signingOut]);
 
   const handleSignOut = useCallback(async () => {
     if (signingOutRef.current) return;
@@ -528,7 +556,7 @@ export function RiderShellClient({
                 "Another rider just picked up this order."
               )
             );
-            void polling.refresh({ force: true });
+            void refreshPool();
             return;
           }
 
@@ -582,8 +610,8 @@ export function RiderShellClient({
 
         activeTabRef.current = "transit";
         setActiveTab("transit");
-        polling.clearError();
-        void polling.refresh({ force: true });
+        setPoolError(null);
+        void refreshPool();
       } catch {
         setCardError(
           order.id,
@@ -594,7 +622,7 @@ export function RiderShellClient({
         setOrderBusy(order.id, null);
       }
     },
-    [polling, setCardError, setOrderBusy, showToast]
+    [refreshPool, setCardError, setOrderBusy, showToast]
   );
 
   // ── GPS-Verified Mark Delivered Flow (100 m Check) ─────────────────────────
@@ -670,7 +698,7 @@ export function RiderShellClient({
         setLoadedTabs((prev) => ({ ...prev, completed: true }));
 
         showToast("success", "Order delivered! Customer notified by SMS.");
-        void polling.refresh({ force: true });
+        void refreshPool();
       } catch (err: unknown) {
         const message =
           err instanceof Error && err.message
@@ -682,7 +710,7 @@ export function RiderShellClient({
         setOrderBusy(order.id, null);
       }
     },
-    [polling, setCardError, setOrderBusy, showToast]
+    [refreshPool, setCardError, setOrderBusy, showToast]
   );
 
   // ── Cancel / Release After GO Flow ─────────────────────────────────────────
@@ -757,7 +785,7 @@ export function RiderShellClient({
           "info",
           "Order returned to the Active pool for another rider."
         );
-        void polling.refresh({ force: true });
+        void refreshPool();
       } catch {
         setCancelError(
           "Network error while releasing delivery. Check your signal and try again."
@@ -768,7 +796,7 @@ export function RiderShellClient({
         setCancelSubmitting(false);
       }
     },
-    [polling, setCardError, setOrderBusy, showToast]
+    [refreshPool, setCardError, setOrderBusy, showToast]
   );
 
   // ── Accessible roving keyboard tab navigation ──────────────────────────────
@@ -799,15 +827,15 @@ export function RiderShellClient({
   const isClosedHours = Boolean(nextOpeningAt);
   const currentOrders = ordersByTab[activeTab];
   const isTabInitialLoading =
-    !loadedTabs[activeTab] && (polling.isRefreshing || !polling.error);
+    !loadedTabs[activeTab] && (isRefreshing || !poolError);
 
-  const statusPill = polling.isRefreshing
+  const statusPill = isRefreshing
     ? {
         label: "Syncing…",
         dotClass: "bg-amber-500 animate-pulse",
         badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
       }
-    : bootError || polling.error
+    : bootError || poolError
       ? {
           label: "Offline",
           dotClass: "bg-slate-400",
@@ -820,7 +848,7 @@ export function RiderShellClient({
             badgeClass: "bg-indigo-50 text-indigo-800 border-indigo-200",
           }
         : {
-            label: "Live",
+            label: "Online",
             dotClass: "bg-emerald-500",
             badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
           };
@@ -856,8 +884,7 @@ export function RiderShellClient({
                 </span>
               </div>
               <p className="truncate text-[11px] font-medium text-slate-500">
-                Updated · {formatSyncTime(polling.lastUpdatedAt)}
-                {isClosedHours ? " · Sleeping" : " · 10s live"}
+                Updated · {formatSyncTime(lastUpdatedAt)}
               </p>
             </div>
           </div>
@@ -866,13 +893,13 @@ export function RiderShellClient({
             <button
               type="button"
               onClick={() => void handleManualRefresh()}
-              disabled={polling.isRefreshing || signingOut}
+              disabled={isRefreshing || signingOut}
               aria-label="Refresh deliveries"
               title="Refresh"
               className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 active:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-red-600 disabled:opacity-50"
             >
               <RefreshCw
-                className={`h-4 w-4 ${polling.isRefreshing ? "animate-spin" : ""}`}
+                className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`}
                 aria-hidden="true"
               />
             </button>
@@ -940,7 +967,7 @@ export function RiderShellClient({
         </nav>
       </header>
 
-      {/* Main Content Area — Polls & Renders ONLY the Selected Tab */}
+      {/* Main Content Area — Renders ONLY the Selected Tab */}
       <div className="flex flex-1 flex-col gap-3 px-4 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         {/* Transient Toast Feedback */}
         {toast && (
@@ -1022,7 +1049,7 @@ export function RiderShellClient({
           </div>
         )}
 
-        {/* Closed-Hours Sleep Banner */}
+        {/* Closed-Hours Banner */}
         {nextOpeningAt && (
           <div
             role="status"
@@ -1035,18 +1062,18 @@ export function RiderShellClient({
             <div className="leading-snug">
               <p className="font-extrabold">Kitchen is closed right now</p>
               <p className="mt-0.5 text-indigo-800">
-                Auto-refresh is paused until{" "}
+                The kitchen reopens at{" "}
                 <span className="font-bold">
                   {formatOpeningTime(nextOpeningAt)}
                 </span>
-                . You can still switch tabs or tap refresh anytime.
+                . You can still switch tabs or tap reload anytime.
               </p>
             </div>
           </div>
         )}
 
-        {/* Session Boot or Pool Poll Error Banner */}
-        {(bootError || polling.error) && (
+        {/* Session Boot or Pool Fetch Error Banner */}
+        {(bootError || poolError) && (
           <div
             role="alert"
             className="flex items-center justify-between gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
@@ -1057,13 +1084,13 @@ export function RiderShellClient({
                 aria-hidden="true"
               />
               <p className="font-semibold leading-snug">
-                {bootError || polling.error}
+                {bootError || poolError}
               </p>
             </div>
             <button
               type="button"
               onClick={() => void handleManualRefresh()}
-              disabled={polling.isRefreshing}
+              disabled={isRefreshing}
               className="shrink-0 rounded-xl bg-amber-600 px-3 py-2 text-[11px] font-extrabold text-white transition-colors hover:bg-amber-700 disabled:opacity-50"
             >
               Retry
@@ -1088,7 +1115,7 @@ export function RiderShellClient({
             aria-labelledby={`rider-tab-${activeTab}`}
             className="flex flex-1 flex-col gap-3"
           >
-            {!loadedTabs[activeTab] && polling.error ? null : currentOrders.length === 0 ? (
+            {!loadedTabs[activeTab] && poolError ? null : currentOrders.length === 0 ? (
               <EmptyTabState tab={activeTab} isClosedHours={isClosedHours} />
             ) : (
               currentOrders.map((order) => (
@@ -1143,13 +1170,9 @@ function EmptyTabState({
         </h2>
         <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-slate-600">
           {isClosedHours
-            ? "New pickup orders will appear automatically as soon as the kitchen reopens."
-            : "Orders confirmed or cooking in your kitchen will appear here automatically every 10 seconds."}
+            ? "New pickup orders will appear here once the kitchen reopens. Tap the reload icon above to check again."
+            : "Orders confirmed or cooking in your kitchen will appear here. Tap the reload icon above to check for new orders."}
         </p>
-        <div className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-500">
-          <Clock className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-          <span>{isClosedHours ? "Sleeping until opening" : "Auto-refreshing every 10s"}</span>
-        </div>
       </div>
     );
   }

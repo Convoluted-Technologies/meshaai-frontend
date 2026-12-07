@@ -603,4 +603,43 @@ export interface RiderOrderActionResponse {
   order: RiderPoolOrder;
 }
 
+// ─── Customer & Admin Feedback (synced 1:1 with /api-docs/public & /admin) ──
+export type FeedbackCategory =
+  | 'GENERAL_ENQUIRY'
+  | 'COMPLAINT'
+  | 'SUGGESTION'
+  | 'COMPLIMENT';
+
+export interface FeedbackCreatePayload {
+  category: FeedbackCategory;
+  name: string;
+  email: string;
+  orderCode?: string;
+  subject: string;
+  message: string;
+}
+
+export interface FeedbackItem {
+  id: number;
+  category: FeedbackCategory;
+  name: string;
+  email: string;
+  orderCode?: string | null;
+  subject: string;
+  message: string;
+  customerId?: number | null;
+  createdAt: string;
+}
+
+export interface FeedbackPageResponse {
+  items: FeedbackItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  first: boolean;
+  last: boolean;
+  empty: boolean;
+}
+
 

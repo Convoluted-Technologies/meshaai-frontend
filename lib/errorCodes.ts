@@ -58,6 +58,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   SESSION_REVOKED:          'Your session has ended. Please log in again.',
 
   // Generic HTTP
+  FEEDBACK_NOT_FOUND:       'Feedback entry not found.',
   UNAUTHORIZED:             'Authentication required to perform this action.',
   FORBIDDEN:                'You do not have permission to access this resource.',
 };
