@@ -1,62 +1,161 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useCallback, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import { useCart } from "@/context/CartContext";
 import { resolveErrorMessage } from "@/lib/errorCodes";
+import { formatOrderStatus } from "@/lib/orderStatus";
+import type { OrderStatus } from "@/lib/types";
+
+interface TrackingExtra {
+  extraId?: string;
+  name?: string;
+  optionName?: string;
+  priceKobo?: number;
+  quantity?: number;
+}
+
+interface TrackingItem {
+  presetId?: string;
+  presetName: string;
+  qty: number;
+  unitPriceKobo: number;
+  totalKobo?: number;
+  extras?: TrackingExtra[];
+}
+
+interface TrackingLocation {
+  lat?: number;
+  lng?: number;
+  address?: string;
+  landmark?: string;
+}
 
 interface OrderTrackingData {
   id?: string;
   code: string;
-  status: "PLACED" | "PAID" | "CONFIRMED" | "PREPARING" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED";
+  status: OrderStatus;
   paymentStatus?: string;
   deliveryMode?: string;
+  scheduledFor?: string;
   totalKobo?: number;
   deliveryFeeKobo?: number;
-  items?: {
-    presetId?: string;
-    presetName: string;
-    qty: number;
-    unitPriceKobo: number;
-    extras?: { optionName: string; priceKobo: number }[];
-  }[];
+  items?: TrackingItem[];
+  location?: TrackingLocation;
   deliveryAddress?: string;
   landmark?: string;
   customerName?: string;
   customerPhone?: string;
-  riderName?: string;
-  riderPhone?: string;
-  confirmationCode?: string;
+  phone?: string;
   createdAt?: string;
   estimatedDeliveryTime?: string;
 }
 
-const STEPS = [
-  { key: "PAID", label: "Order Confirmed", desc: "Payment received & verified" },
-  { key: "CONFIRMED", label: "Kitchen Accepted", desc: "Order queued for preparation" },
-  { key: "PREPARING", label: "Cooking", desc: "Chef is frying fresh eggs & bread" },
-  { key: "OUT_FOR_DELIVERY", label: "Out for Delivery", desc: "Rider dispatched with your meal" },
-  { key: "DELIVERED", label: "Delivered", desc: "Enjoy your warm meal!" },
+const STEPS: ReadonlyArray<{
+  key: OrderStatus;
+  label: string;
+  desc: string;
+}> = [
+  {
+    key: "PENDING_PAYMENT",
+    label: "Payment Pending",
+    desc: "Awaiting payment confirmation",
+  },
+  {
+    key: "PAID",
+    label: "Order Paid",
+    desc: "Payment received & verified",
+  },
+  {
+    key: "CONFIRMED",
+    label: "Kitchen Accepted",
+    desc: "Order queued for preparation",
+  },
+  {
+    key: "PREPARING",
+    label: "Cooking",
+    desc: "Chef is preparing your fresh meal",
+  },
+  {
+    key: "OUT_FOR_DELIVERY",
+    label: "Out for Delivery",
+    desc: "Rider is on the way with your meal",
+  },
+  {
+    key: "DELIVERED",
+    label: "Delivered",
+    desc: "Enjoy your warm meal!",
+  },
 ];
 
-function getStepIndex(status: string): number {
+const TERMINAL_STATUSES: ReadonlySet<OrderStatus> = new Set<OrderStatus>([
+  "DELIVERED",
+  "CANCELLED",
+  "EXPIRED",
+  "REFUNDED",
+]);
+
+const CANCELLABLE_STATUSES: ReadonlySet<OrderStatus> = new Set<OrderStatus>([
+  "PENDING_PAYMENT",
+  "PAID",
+  "SCHEDULED",
+  "CONFIRMED",
+]);
+
+function getStepIndex(status: OrderStatus): number {
   switch (status) {
-    case "PLACED":
-    case "PAID":
+    case "PENDING_PAYMENT":
       return 0;
-    case "CONFIRMED":
+    case "PAID":
+    case "SCHEDULED":
       return 1;
-    case "PREPARING":
+    case "CONFIRMED":
       return 2;
-    case "OUT_FOR_DELIVERY":
+    case "PREPARING":
       return 3;
-    case "DELIVERED":
+    case "OUT_FOR_DELIVERY":
       return 4;
+    case "DELIVERED":
+      return 5;
     default:
       return 0;
   }
+}
+
+function getStatusBadgeClasses(status: OrderStatus): string {
+  switch (status) {
+    case "DELIVERED":
+      return "bg-emerald-100 text-emerald-800";
+    case "CANCELLED":
+    case "REFUNDED":
+      return "bg-rose-100 text-rose-800";
+    case "EXPIRED":
+      return "bg-slate-200 text-slate-700";
+    case "SCHEDULED":
+      return "bg-indigo-100 text-indigo-800";
+    case "OUT_FOR_DELIVERY":
+      return "bg-blue-100 text-blue-800";
+    default:
+      return "bg-amber-100 text-amber-800";
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function formatScheduledTime(iso?: string): string | null {
+  if (!iso) return null;
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return null;
+  return new Date(parsed).toLocaleString([], {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function OrderTrackerContent() {
@@ -69,6 +168,7 @@ function OrderTrackerContent() {
 
   const [inputCode, setInputCode] = useState(initialCode);
   const [inputPhone, setInputPhone] = useState(initialPhone);
+  const [trackedPhone, setTrackedPhone] = useState(initialPhone);
   const [order, setOrder] = useState<OrderTrackingData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -77,101 +177,211 @@ function OrderTrackerContent() {
   // Cancellation state
   const [cancelling, setCancelling] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [showCancelModal, setShowCancelModal] = useState(false);
 
-  useEffect(() => {
-    if (initialCode && initialPhone) {
-      fetchOrderStatus(initialCode, initialPhone);
-    }
-  }, [initialCode, initialPhone]);
+  const fetchOrderStatus = useCallback(
+    async (code: string, phone: string, isSilent = false) => {
+      const normalizedCode = code.trim().toUpperCase();
+      const normalizedPhone = phone.trim();
 
-  // Auto-polling every 15s if order is active
+      if (!normalizedCode || !normalizedPhone) {
+        if (!isSilent) {
+          setError("Please provide both order code and phone number.");
+        }
+        return;
+      }
+
+      if (!isSilent) {
+        setLoading(true);
+        setError("");
+      }
+
+      try {
+        const res = await fetch(
+          `/api/orders/track?code=${encodeURIComponent(
+            normalizedCode
+          )}&phone=${encodeURIComponent(normalizedPhone)}`
+        );
+        const data: unknown = await res.json().catch(() => ({}));
+
+        if (res.ok && isRecord(data) && (data.order || data.success)) {
+          const nextOrder = (
+            isRecord(data.order) ? data.order : data
+          ) as unknown as OrderTrackingData;
+          setOrder(nextOrder);
+          setTrackedPhone(normalizedPhone);
+          setLastRefreshed(new Date());
+          setError("");
+        } else if (!isSilent) {
+          const problem = isRecord(data) ? data : null;
+          setError(
+            resolveErrorMessage(
+              problem,
+              "Order not found. Please verify the code and phone number."
+            )
+          );
+          setOrder(null);
+        }
+      } catch {
+        if (!isSilent) setError("Network error fetching order status.");
+      } finally {
+        if (!isSilent) setLoading(false);
+      }
+    },
+    []
+  );
+
+  // Sync URL query lookups cleanly (single fetch on initial load & handleSearchSubmit URL updates)
   useEffect(() => {
-    if (!order || order.status === "DELIVERED" || order.status === "CANCELLED") return;
+    if (!initialCode || !initialPhone) return;
+    let active = true;
+    queueMicrotask(() => {
+      if (active) {
+        setInputCode(initialCode);
+        setInputPhone(initialPhone);
+        void fetchOrderStatus(initialCode, initialPhone);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [initialCode, initialPhone, fetchOrderStatus]);
+
+  // Auto-polling every 15s while order is in a non-terminal state, bound to `trackedPhone`
+  useEffect(() => {
+    if (!order || TERMINAL_STATUSES.has(order.status) || !trackedPhone) return;
 
     const timer = setInterval(() => {
-      fetchOrderStatus(order.code, inputPhone || initialPhone, true);
-    }, 15000);
+      void fetchOrderStatus(order.code, trackedPhone, true);
+    }, 15_000);
 
     return () => clearInterval(timer);
-  }, [order, inputPhone, initialPhone]);
-
-  async function fetchOrderStatus(code: string, phone: string, isSilent = false) {
-    if (!code.trim() || !phone.trim()) {
-      setError("Please provide both order code and phone number.");
-      return;
-    }
-    if (!isSilent) setLoading(true);
-    setError("");
-
-    try {
-      const res = await fetch(
-        `/api/orders/track?code=${encodeURIComponent(code.trim().toUpperCase())}&phone=${encodeURIComponent(
-          phone.trim()
-        )}`
-      );
-      const data = await res.json();
-
-      if (res.ok && (data.order || data.success)) {
-        setOrder(data.order || data);
-        setLastRefreshed(new Date());
-      } else {
-        setError(resolveErrorMessage(data, "Order not found. Please verify the code and phone number."));
-        if (!isSilent) setOrder(null);
-      }
-    } catch {
-      if (!isSilent) setError("Network error fetching order status.");
-    } finally {
-      if (!isSilent) setLoading(false);
-    }
-  }
+  }, [order, trackedPhone, fetchOrderStatus]);
 
   function handleSearchSubmit(e: React.FormEvent) {
     e.preventDefault();
-    router.push(`/orders/track?code=${encodeURIComponent(inputCode)}&phone=${encodeURIComponent(inputPhone)}`);
-    fetchOrderStatus(inputCode, inputPhone);
+    const nextCode = inputCode.trim().toUpperCase();
+    const nextPhone = inputPhone.trim();
+
+    if (!nextCode || !nextPhone) {
+      setError("Please provide both order code and phone number.");
+      return;
+    }
+
+    if (
+      nextCode === initialCode.trim().toUpperCase() &&
+      nextPhone === initialPhone.trim()
+    ) {
+      void fetchOrderStatus(nextCode, nextPhone);
+      return;
+    }
+
+    router.push(
+      `/orders/track?code=${encodeURIComponent(
+        nextCode
+      )}&phone=${encodeURIComponent(nextPhone)}`
+    );
   }
 
+  function openCancelModal() {
+    setCancelError(null);
+    setCancelReason("");
+    setShowCancelModal(true);
+  }
+
+  const closeCancelModal = useCallback(() => {
+    if (cancelling) return;
+    setShowCancelModal(false);
+    setCancelReason("");
+    setCancelError(null);
+  }, [cancelling]);
+
+  useEffect(() => {
+    if (!showCancelModal) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && !cancelling) {
+        e.preventDefault();
+        closeCancelModal();
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [showCancelModal, cancelling, closeCancelModal]);
+
   async function handleCancelOrder() {
-    if (!order) return;
+    if (!order || cancelling) return;
     setCancelling(true);
+    setCancelError(null);
+    const phoneForCancel =
+      trackedPhone || order.phone || order.customerPhone || initialPhone;
+
     try {
-      const res = await fetch(`/api/orders/${order.code}/cancel`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          phone: inputPhone || initialPhone,
-          reason: cancelReason || "Customer cancelled from tracking page",
-        }),
-      });
-      const data = await res.json();
+      const res = await fetch(
+        `/api/orders/${encodeURIComponent(order.code)}/cancel`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            phone: phoneForCancel,
+            reason:
+              cancelReason.trim() || "Customer cancelled from tracking page",
+          }),
+        }
+      );
+      const data: unknown = await res.json().catch(() => ({}));
       if (res.ok) {
         setShowCancelModal(false);
-        fetchOrderStatus(order.code, inputPhone || initialPhone);
+        setCancelReason("");
+        setCancelError(null);
+        void fetchOrderStatus(order.code, phoneForCancel);
       } else {
-        alert(resolveErrorMessage(data, "Unable to cancel order."));
+        const problem = isRecord(data) ? data : null;
+        setCancelError(
+          resolveErrorMessage(problem, "Unable to cancel order.")
+        );
       }
     } catch {
-      alert("Network error cancelling order.");
+      setCancelError(
+        "Network error cancelling order. Please check your connection and try again."
+      );
     } finally {
       setCancelling(false);
     }
   }
 
   const currentStep = order ? getStepIndex(order.status) : 0;
-  const isCancelled = order?.status === "CANCELLED";
-  const isCancellable = order && (order.status === "PAID" || order.status === "CONFIRMED" || order.status === "PLACED");
+  const isAbortedTerminal =
+    order?.status === "CANCELLED" ||
+    order?.status === "EXPIRED" ||
+    order?.status === "REFUNDED";
+  const isScheduled = order?.status === "SCHEDULED";
+  const isCancellable = order ? CANCELLABLE_STATUSES.has(order.status) : false;
+
+  const resolvedAddress =
+    order?.location?.address?.trim() ||
+    order?.deliveryAddress?.trim() ||
+    "Address on record";
+  const resolvedLandmark =
+    order?.location?.landmark?.trim() || order?.landmark?.trim() || "";
+  const formattedScheduledFor = formatScheduledTime(order?.scheduledFor);
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 md:py-12">
       {/* Search Header / Lookup */}
       <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-100 shadow-sm mb-8">
-        <h1 className="text-2xl font-black text-slate-900 tracking-tight mb-1">Track Your Order</h1>
+        <h1 className="text-2xl font-black text-slate-900 tracking-tight mb-1">
+          Track Your Order
+        </h1>
         <p className="text-xs text-slate-500 mb-6">
-          Enter your Order Code (e.g. MSH-XXXXX) and the Phone Number used at checkout.
+          Enter your Order Code (e.g. MSH-XXXXX) and the Phone Number used at
+          checkout.
         </p>
 
-        <form onSubmit={handleSearchSubmit} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <form
+          onSubmit={handleSearchSubmit}
+          className="grid grid-cols-1 sm:grid-cols-3 gap-3"
+        >
           <div>
             <label className="text-[10px] font-black uppercase text-slate-500 tracking-wider block mb-1">
               Order Code
@@ -207,7 +417,9 @@ function OrderTrackerContent() {
           </div>
         </form>
 
-        {error && <p className="text-xs text-[#e31b23] font-medium mt-3">⚠️ {error}</p>}
+        {error && (
+          <p className="text-xs text-[#e31b23] font-medium mt-3">⚠️ {error}</p>
+        )}
       </div>
 
       {/* Order Status Display */}
@@ -216,22 +428,22 @@ function OrderTrackerContent() {
           {/* Order Header Card */}
           <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-100 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
-              <div className="flex items-center gap-3">
-                <span className="text-2xl font-black font-mono text-slate-900">#{order.code}</span>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-2xl font-black font-mono text-slate-900">
+                  #{order.code}
+                </span>
                 <span
-                  className={`text-[11px] font-black uppercase px-3 py-1 rounded-full ${
-                    isCancelled
-                      ? "bg-rose-100 text-rose-800"
-                      : order.status === "DELIVERED"
-                      ? "bg-emerald-100 text-emerald-800"
-                      : "bg-amber-100 text-amber-800"
-                  }`}
+                  className={`text-[11px] font-black uppercase px-3 py-1 rounded-full ${getStatusBadgeClasses(
+                    order.status
+                  )}`}
                 >
-                  {order.status}
+                  {formatOrderStatus(order.status)}
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-1">
-                {order.createdAt ? new Date(order.createdAt).toLocaleString() : "Recently placed"}
+                {order.createdAt
+                  ? new Date(order.createdAt).toLocaleString()
+                  : "Recently placed"}
                 {lastRefreshed && (
                   <span className="ml-2 text-slate-400">
                     • Refreshed: {lastRefreshed.toLocaleTimeString()}
@@ -241,18 +453,21 @@ function OrderTrackerContent() {
             </div>
 
             <div className="flex items-center gap-3">
-              {order.totalKobo && (
+              {typeof order.totalKobo === "number" && order.totalKobo > 0 && (
                 <div className="text-right">
                   <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">
                     Total Amount
                   </span>
-                  <span className="text-xl font-black text-slate-900">{formatPrice(order.totalKobo)}</span>
+                  <span className="text-xl font-black text-slate-900">
+                    {formatPrice(order.totalKobo)}
+                  </span>
                 </div>
               )}
 
               {isCancellable && (
                 <button
-                  onClick={() => setShowCancelModal(true)}
+                  type="button"
+                  onClick={openCancelModal}
                   className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-[#e31b23] text-xs font-bold rounded-xl transition-all"
                 >
                   Cancel Order
@@ -261,90 +476,121 @@ function OrderTrackerContent() {
             </div>
           </div>
 
-          {/* Stepper Progress Card */}
-          {!isCancelled ? (
+          {/* Stepper Progress or Dedicated Terminal Banner */}
+          {!isAbortedTerminal ? (
             <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-100 shadow-sm space-y-6">
-              <h2 className="text-sm font-black text-slate-900 uppercase tracking-wider">
-                Live Delivery Progress
-              </h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-black text-slate-900 uppercase tracking-wider">
+                  Live Delivery Progress
+                </h2>
+                {!TERMINAL_STATUSES.has(order.status) && (
+                  <span className="text-[11px] font-semibold text-slate-400">
+                    Auto-updates every 15s
+                  </span>
+                )}
+              </div>
+
+              {isScheduled && (
+                <div
+                  role="status"
+                  className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4"
+                >
+                  <p className="text-xs font-black text-indigo-950">
+                    Scheduled Pre-Order
+                  </p>
+                  <p className="text-xs text-indigo-800 mt-0.5 leading-relaxed">
+                    Your order is paid and reserved for the kitchen&apos;s next
+                    opening window
+                    {formattedScheduledFor ? ` (${formattedScheduledFor})` : ""}.
+                    It will automatically move to Kitchen Accepted once
+                    released.
+                  </p>
+                </div>
+              )}
 
               <div className="relative">
-                {/* Stepper timeline */}
-                <div className="grid grid-cols-1 sm:grid-cols-5 gap-4">
+                {/* 6-Step Canonical Progression */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-4">
                   {STEPS.map((step, idx) => {
                     const isDone = idx <= currentStep;
                     const isCurrent = idx === currentStep;
                     return (
-                      <div key={step.key} className="flex flex-col items-start sm:items-center text-left sm:text-center relative">
+                      <div
+                        key={step.key}
+                        className="flex flex-row sm:flex-col items-center sm:text-center gap-3 sm:gap-0 relative"
+                      >
                         <div
-                          className={`w-10 h-10 rounded-full flex items-center justify-center font-black text-xs transition-all mb-2 ${
+                          className={`w-10 h-10 shrink-0 rounded-full flex items-center justify-center font-black text-xs transition-all sm:mb-2 ${
                             isCurrent
-                              ? "bg-[#e31b23] text-white ring-4 ring-red-100 scale-110 shadow-md shadow-red-500/30"
+                              ? "bg-[#e31b23] text-white ring-4 ring-red-100 scale-105 shadow-md shadow-red-500/30"
                               : isDone
-                              ? "bg-slate-900 text-white"
-                              : "bg-slate-100 text-slate-400"
+                                ? "bg-slate-900 text-white"
+                                : "bg-slate-100 text-slate-400"
                           }`}
                         >
                           {isDone && !isCurrent ? "✓" : idx + 1}
                         </div>
-                        <h4
-                          className={`text-xs font-black ${
-                            isCurrent ? "text-[#e31b23]" : isDone ? "text-slate-900" : "text-slate-400"
-                          }`}
-                        >
-                          {step.label}
-                        </h4>
-                        <p className="text-[11px] text-slate-500 mt-0.5 leading-tight">{step.desc}</p>
+                        <div>
+                          <h4
+                            className={`text-xs font-black ${
+                              isCurrent
+                                ? "text-[#e31b23]"
+                                : isDone
+                                  ? "text-slate-900"
+                                  : "text-slate-400"
+                            }`}
+                          >
+                            {step.label}
+                          </h4>
+                          <p className="text-[11px] text-slate-500 mt-0.5 leading-tight">
+                            {step.desc}
+                          </p>
+                        </div>
                       </div>
                     );
                   })}
                 </div>
               </div>
-
-              {/* Delivery confirmation code (if applicable) */}
-              {order.confirmationCode && (
-                <div className="bg-amber-50 border border-amber-200/80 rounded-2xl p-4 flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-bold text-amber-900">Delivery Handover PIN</p>
-                    <p className="text-[11px] text-amber-700">Give this 4-digit code to the rider when receiving food.</p>
-                  </div>
-                  <span className="text-2xl font-black font-mono tracking-widest text-[#e31b23] bg-white px-4 py-1.5 rounded-xl border border-amber-200">
-                    {order.confirmationCode}
-                  </span>
-                </div>
-              )}
-
-              {/* Rider assigned card */}
-              {order.riderName && (
-                <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-slate-200 flex items-center justify-center text-lg">
-                      🛵
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-slate-900">Rider: {order.riderName}</p>
-                      {order.riderPhone && (
-                        <p className="text-[11px] text-slate-500 font-mono">Phone: {order.riderPhone}</p>
-                      )}
-                    </div>
-                  </div>
-                  {order.riderPhone && (
-                    <a
-                      href={`tel:${order.riderPhone}`}
-                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition-all"
-                    >
-                      Call Rider
-                    </a>
-                  )}
-                </div>
-              )}
+            </div>
+          ) : order.status === "EXPIRED" ? (
+            <div className="bg-slate-100 border border-slate-200 rounded-3xl p-6 text-center space-y-2">
+              <div className="text-3xl" aria-hidden="true">
+                ⏱️
+              </div>
+              <h3 className="text-base font-black text-slate-900">
+                This order has expired
+              </h3>
+              <p className="text-xs text-slate-600 max-w-md mx-auto">
+                Payment was not completed within the checkout window, so this
+                order closed automatically. Feel free to place a fresh order
+                anytime.
+              </p>
+            </div>
+          ) : order.status === "REFUNDED" ? (
+            <div className="bg-rose-50 border border-rose-200 rounded-3xl p-6 text-center space-y-2">
+              <div className="text-3xl" aria-hidden="true">
+                💳
+              </div>
+              <h3 className="text-base font-black text-rose-900">
+                This order has been refunded
+              </h3>
+              <p className="text-xs text-rose-700 max-w-md mx-auto">
+                Your payment has been refunded to your original payment method.
+                Please allow standard bank processing time for the credit to
+                reflect.
+              </p>
             </div>
           ) : (
             <div className="bg-rose-50 border border-rose-200 rounded-3xl p-6 text-center space-y-2">
-              <div className="text-3xl">🚫</div>
-              <h3 className="text-base font-black text-rose-900">This order has been cancelled</h3>
+              <div className="text-3xl" aria-hidden="true">
+                🚫
+              </div>
+              <h3 className="text-base font-black text-rose-900">
+                This order has been cancelled
+              </h3>
               <p className="text-xs text-rose-700 max-w-md mx-auto">
-                If payment was deducted, a refund has been initiated to your account.
+                If payment was deducted, a refund has been initiated to your
+                account.
               </p>
             </div>
           )}
@@ -355,14 +601,18 @@ function OrderTrackerContent() {
               Order Details
             </h3>
 
-            {/* Address */}
+            {/* Address (supports both adaptOrder `location.*` and legacy top-level fields) */}
             <div className="border-b border-slate-100 pb-4">
               <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
                 Destination
               </span>
-              <p className="text-xs font-bold text-slate-800">{order.deliveryAddress || "Address on record"}</p>
-              {order.landmark && (
-                <p className="text-[11px] text-slate-500 mt-0.5">Landmark: {order.landmark}</p>
+              <p className="text-xs font-bold text-slate-800">
+                {resolvedAddress}
+              </p>
+              {resolvedLandmark && (
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Landmark: {resolvedLandmark}
+                </p>
               )}
             </div>
 
@@ -373,23 +623,36 @@ function OrderTrackerContent() {
                   Items ({order.items.length})
                 </span>
                 <div className="divide-y divide-slate-100">
-                  {order.items.map((item, idx) => (
-                    <div key={idx} className="py-2.5 flex items-center justify-between">
-                      <div>
-                        <p className="text-xs font-bold text-slate-900">
-                          {item.qty}× {item.presetName}
-                        </p>
-                        {item.extras && item.extras.length > 0 && (
-                          <p className="text-[10px] text-slate-500">
-                            + {item.extras.map((e) => e.optionName).join(", ")}
+                  {order.items.map((item, idx) => {
+                    const extraLabels = (item.extras || [])
+                      .map((extra) => extra.name || extra.optionName || "")
+                      .filter((label) => label.trim().length > 0);
+                    const lineTotal =
+                      typeof item.totalKobo === "number" && item.totalKobo > 0
+                        ? item.totalKobo
+                        : item.unitPriceKobo * item.qty;
+
+                    return (
+                      <div
+                        key={item.presetId ? `${item.presetId}-${idx}` : idx}
+                        className="py-2.5 flex items-center justify-between gap-3"
+                      >
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">
+                            {item.qty}× {item.presetName}
                           </p>
-                        )}
+                          {extraLabels.length > 0 && (
+                            <p className="text-[10px] text-slate-500">
+                              + {extraLabels.join(", ")}
+                            </p>
+                          )}
+                        </div>
+                        <span className="text-xs font-mono font-bold text-slate-700 shrink-0">
+                          {formatPrice(lineTotal)}
+                        </span>
                       </div>
-                      <span className="text-xs font-mono font-bold text-slate-700">
-                        {formatPrice(item.unitPriceKobo * item.qty)}
-                      </span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -399,11 +662,26 @@ function OrderTrackerContent() {
 
       {/* Cancel Order Modal */}
       {showCancelModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 border border-slate-100 shadow-2xl space-y-4">
-            <h3 className="text-lg font-black text-slate-900">Cancel Order #{order?.code}?</h3>
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !cancelling) {
+              closeCancelModal();
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Cancel order ${order?.code ?? ""}`}
+            className="bg-white rounded-3xl max-w-md w-full p-6 border border-slate-100 shadow-2xl space-y-4"
+          >
+            <h3 className="text-lg font-black text-slate-900">
+              Cancel Order #{order?.code}?
+            </h3>
             <p className="text-xs text-slate-500">
-              Are you sure? Once cancelled, the kitchen stops preparing your meal and your payment will be refunded.
+              Are you sure? Once cancelled, the kitchen will not prepare your
+              meal and any completed payment will be refunded.
             </p>
 
             <div>
@@ -412,26 +690,40 @@ function OrderTrackerContent() {
               </label>
               <input
                 type="text"
+                disabled={cancelling}
                 placeholder="e.g. Ordered wrong meal, taking too long"
                 value={cancelReason}
-                onChange={(e) => setCancelReason(e.target.value)}
-                className="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-slate-900 focus:outline-none focus:border-[#e31b23]"
+                onChange={(e) => {
+                  setCancelReason(e.target.value);
+                  if (cancelError) setCancelError(null);
+                }}
+                className="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-slate-900 focus:outline-none focus:border-[#e31b23] disabled:opacity-60"
               />
             </div>
+
+            {cancelError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-800"
+              >
+                {cancelError}
+              </div>
+            )}
 
             <div className="flex gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setShowCancelModal(false)}
-                className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl"
+                onClick={closeCancelModal}
+                disabled={cancelling}
+                className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl disabled:opacity-50"
               >
                 Keep Order
               </button>
               <button
                 type="button"
-                onClick={handleCancelOrder}
+                onClick={() => void handleCancelOrder()}
                 disabled={cancelling}
-                className="flex-1 py-2.5 bg-[#e31b23] hover:bg-[#c9151c] text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-lg shadow-red-500/20"
+                className="flex-1 py-2.5 bg-[#e31b23] hover:bg-[#c9151c] text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-lg shadow-red-500/20 disabled:opacity-50"
               >
                 {cancelling ? "Cancelling…" : "Confirm Cancel"}
               </button>

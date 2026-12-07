@@ -235,6 +235,8 @@ export function adaptOrder(raw: BackendOrderResponse): Order {
     },
     note: raw.customerNote,
     status: raw.status as any,
+    deliveryMode: raw.deliveryMode,
+    scheduledFor: raw.scheduledFor,
     paymentTxRef: `TX_${raw.code}`,
     auditTrail: [],
     createdAt: raw.createdAt ?? now,

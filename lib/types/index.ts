@@ -102,6 +102,8 @@ export interface Order {
   location: OrderLocation;
   note?: string;
   status: OrderStatus;
+  deliveryMode?: string;
+  scheduledFor?: string;
   paymentTxRef: string;
   idempotencyKey?: string;
   rider?: RiderInfo;
@@ -550,5 +552,39 @@ export interface RiderAuthVerifyResponse {
 }
 
 export type RiderTab = 'active' | 'transit' | 'completed';
+export type RiderPoolTab = RiderTab;
+
+// ─── Rider Delivery Pool & Actions (synced 1:1 with /api-docs/public) ────────
+export interface RiderPoolOrder {
+  id: number;
+  code: string;
+  status: OrderStatus;
+  customerName?: string | null;
+  customerPhone?: string | null;
+  deliveryAddress?: string | null;
+  deliveryLandmark?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  confirmedAt?: string | null;
+  createdAt?: string | null;
+}
+
+export interface RiderPoolResponse {
+  orders: RiderPoolOrder[];
+  nextOpeningAt: string | null;
+}
+
+export interface RiderDeliveredPayload {
+  latitude: number;
+  longitude: number;
+}
+
+export interface RiderCancelPayload {
+  reason: string;
+}
+
+export interface RiderOrderActionResponse {
+  order: RiderPoolOrder;
+}
 
 
