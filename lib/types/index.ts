@@ -520,4 +520,35 @@ export interface RiderCreatePayload {
   guarantor: RiderGuarantor;
 }
 
+// ─── Rider Portal Auth & Session (synced 1:1 with backend /api-docs/public) ──
+export interface RiderProfile {
+  id: number;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+  kitchenId: number;
+}
+
+export interface RiderOtpResponse {
+  phone: string;
+  message: string;
+  expiresInSeconds: number;
+}
+
+export interface RiderAuthTokenResponse {
+  accessToken: string;
+  refreshToken: string;
+  tokenType: string;
+  expiresIn: number;
+  rider: RiderProfile;
+}
+
+export interface RiderAuthVerifyResponse {
+  success: true;
+  rider: RiderProfile;
+}
+
+export type RiderTab = 'active' | 'transit' | 'completed';
+
 
