@@ -88,6 +88,12 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json(
     { rider: result.data },
-    { status: result.status === 201 ? 201 : 200 }
+    {
+      status: result.status === 201 ? 201 : 200,
+      headers: {
+        // One-time generatedPin must never be cached by proxies or browsers
+        'Cache-Control': 'no-store',
+      },
+    }
   );
 }

@@ -5,6 +5,7 @@ import {
   AlertCircle,
   Bike,
   Building2,
+  KeyRound,
   Loader2,
   Mail,
   Phone,
@@ -22,8 +23,10 @@ import type {
   RFCViolation,
   Rider,
   RiderCreatePayload,
+  RiderWithGeneratedPin,
 } from "@/lib/types";
 import { RiderOnboardDrawer } from "@/components/admin/RiderOnboardDrawer";
+import { RiderPinRevealModal } from "@/components/admin/RiderPinRevealModal";
 
 export interface RidersSectionProps {
   mode: "super_admin" | "ops";
@@ -71,9 +74,15 @@ function formatApiError(data: unknown, fallback: string): string {
   // When a curated domain code matches (e.g. RIDER_LIMIT_REACHED, RIDER_ON_TRANSIT),
   // return the exact humanized copy directly.
   const code = payload?.code || payload?.errorCode;
+  if (code === "RIDER_INACTIVE") {
+    return "This rider is inactive.";
+  }
   if (
     code === "RIDER_LIMIT_REACHED" ||
     code === "RIDER_ON_TRANSIT" ||
+    code === "RIDER_UNDERAGE" ||
+    code === "INVALID_NIN" ||
+    code === "RIDER_PHONE_ALREADY_EXISTS" ||
     code === "ORDER_TAKEN" ||
     code === "NOT_AT_CUSTOMER_LOCATION"
   ) {
@@ -114,15 +123,69 @@ function formatApiError(data: unknown, fallback: string): string {
   return baseMessage;
 }
 
-function extractReturnedRider(data: unknown): Rider | null {
+/**
+ * Verifies a payload contains a full `Rider` DTO (`id`, `firstName`, `active`)
+ * so partial mutation responses (e.g. `{ id, generatedPin }`) never overwrite
+ * an existing table row with missing fields.
+ */
+function isCompleteRiderRecord(value: unknown): value is RiderWithGeneratedPin {
+  return (
+    isRecord(value) &&
+    "id" in value &&
+    typeof value.firstName === "string" &&
+    typeof value.active === "boolean"
+  );
+}
+
+function extractReturnedRider(data: unknown): RiderWithGeneratedPin | null {
   if (!isRecord(data)) return null;
-  if (isRecord(data.rider) && "id" in data.rider) {
-    return data.rider as unknown as Rider;
+  if (isCompleteRiderRecord(data.rider)) {
+    return data.rider;
   }
-  if ("id" in data && "firstName" in data) {
-    return data as unknown as Rider;
+  if (isCompleteRiderRecord(data)) {
+    return data;
   }
   return null;
+}
+
+/**
+ * Extracts the one-time `generatedPin` strictly as a string (preserving leading zeros
+ * such as `"0042"`) from onboarding or Reset PIN responses.
+ */
+function extractGeneratedPin(data: unknown): string | null {
+  if (!isRecord(data)) return null;
+  if (typeof data.generatedPin === "string" && data.generatedPin.length > 0) {
+    return data.generatedPin;
+  }
+  if (
+    isRecord(data.rider) &&
+    typeof data.rider.generatedPin === "string" &&
+    data.rider.generatedPin.length > 0
+  ) {
+    return data.rider.generatedPin;
+  }
+  return null;
+}
+
+/**
+ * Strips any transient `generatedPin` before persisting a rider record into the
+ * table state so plaintext PINs never linger in React state after modal close.
+ */
+function stripGeneratedPin(rider: RiderWithGeneratedPin): Rider {
+  const { generatedPin: _discarded, ...clean } = rider;
+  void _discarded;
+  return clean;
+}
+
+function extractApiErrorCode(data: unknown): string | undefined {
+  if (!isRecord(data)) return undefined;
+  if (typeof data.code === "string" && data.code.trim()) {
+    return data.code.trim();
+  }
+  if (typeof data.errorCode === "string" && data.errorCode.trim()) {
+    return data.errorCode.trim();
+  }
+  return undefined;
 }
 
 function formatRiderName(rider: Rider): string {
@@ -161,7 +224,25 @@ export function RidersSection({
   const [deactivating, setDeactivating] = useState(false);
   const inFlightDeactivateRef = useRef(false);
   const [deactivateError, setDeactivateError] = useState<string | null>(null);
+  const [deactivateBlockedInactive, setDeactivateBlockedInactive] =
+    useState(false);
   const deactivateDialogRef = useRef<HTMLDivElement>(null);
+
+  // Reset PIN confirmation dialog state
+  const [resetPinTarget, setResetPinTarget] = useState<Rider | null>(null);
+  const [resettingPin, setResettingPin] = useState(false);
+  const inFlightResetPinRef = useRef(false);
+  const [resetPinError, setResetPinError] = useState<string | null>(null);
+  const [resetPinBlockedInactive, setResetPinBlockedInactive] = useState(false);
+  const resetPinDialogRef = useRef<HTMLDivElement>(null);
+
+  // Non-dismissible one-time PIN reveal modal state (onboard & reset PIN)
+  const [pinReveal, setPinReveal] = useState<{
+    mode: "onboard" | "reset";
+    riderName: string;
+    riderPhone: string;
+    generatedPin: string;
+  } | null>(null);
 
   // Inline action banner (e.g., transient success or cross-cutting errors)
   const [notice, setNotice] = useState<{
@@ -256,6 +337,32 @@ export function RidersSection({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [deactivateTarget, deactivating]);
+
+  // Focus Reset PIN dialog on open and restore focus on close
+  useEffect(() => {
+    if (!resetPinTarget) return;
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    resetPinDialogRef.current?.focus();
+    return () => {
+      previouslyFocused?.focus();
+    };
+  }, [resetPinTarget]);
+
+  // Dismiss Reset PIN confirmation dialog on Escape unless request is in flight
+  useEffect(() => {
+    if (!resetPinTarget) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && !resettingPin) {
+        setResetPinTarget(null);
+        setResetPinError(null);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [resetPinTarget, resettingPin]);
 
   const kitchenById = useMemo(() => {
     const map = new Map<number, Kitchen>();
@@ -380,21 +487,118 @@ export function RidersSection({
       }
 
       const created = extractReturnedRider(data);
+      const generatedPin = extractGeneratedPin(data);
       if (created) {
-        setRiders((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
+        const cleanRider = stripGeneratedPin(created);
+        setRiders((prev) => [
+          cleanRider,
+          ...prev.filter((r) => r.id !== cleanRider.id),
+        ]);
       } else {
         await fetchRiders();
       }
 
+      const riderFullName = created
+        ? formatRiderName(created)
+        : `${payload.firstName} ${payload.lastName}`.trim();
+      const riderPhone = created?.phone || payload.phone;
+
       setDrawerOpen(false);
       setNotice({
         tone: "success",
-        text: `${payload.firstName} ${payload.lastName} has been onboarded.`,
+        text: `${riderFullName} has been onboarded.`,
       });
+
+      if (generatedPin) {
+        setPinReveal({
+          mode: "onboard",
+          riderName: riderFullName,
+          riderPhone,
+          generatedPin,
+        });
+      }
     } catch {
       setDrawerError("Network error while onboarding rider. Please try again.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleConfirmResetPin() {
+    if (!resetPinTarget || resettingPin || inFlightResetPinRef.current) return;
+    inFlightResetPinRef.current = true;
+    setResettingPin(true);
+    setResetPinError(null);
+
+    const targetRider = resetPinTarget;
+
+    try {
+      const res = await adminFetch(
+        `/api/admin/riders/${encodeURIComponent(String(targetRider.id))}/reset-pin`,
+        {
+          method: "POST",
+        }
+      );
+      const data: unknown = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        const code = extractApiErrorCode(data);
+        if (res.status === 409 && code === "RIDER_INACTIVE") {
+          setRiders((prev) =>
+            prev.map((r) =>
+              r.id === targetRider.id ? { ...r, active: false } : r
+            )
+          );
+          setResetPinBlockedInactive(true);
+          setResetPinError("This rider is inactive; their PIN can't be reset.");
+          return;
+        }
+        const fallback =
+          res.status === 404
+            ? "Rider not found or not assigned to your kitchen."
+            : "Unable to reset rider PIN. Please try again.";
+        setResetPinError(formatApiError(data, fallback));
+        return;
+      }
+
+      const updated = extractReturnedRider(data);
+      const generatedPin = extractGeneratedPin(data);
+
+      if (updated) {
+        const cleanRider = stripGeneratedPin(updated);
+        setRiders((prev) =>
+          prev.map((r) => (r.id === cleanRider.id ? cleanRider : r))
+        );
+      }
+
+      const riderFullName = updated
+        ? formatRiderName(updated)
+        : formatRiderName(targetRider);
+      const riderPhone = updated?.phone || targetRider.phone || "";
+
+      setResetPinTarget(null);
+      setResetPinError(null);
+
+      if (generatedPin) {
+        setPinReveal({
+          mode: "reset",
+          riderName: riderFullName,
+          riderPhone,
+          generatedPin,
+        });
+      } else {
+        setNotice({
+          tone: "error",
+          text: "PIN was reset, but no replacement PIN was returned by the server.",
+        });
+      }
+    } catch {
+      setResetPinError(
+        "Network error while resetting rider PIN. Please try again."
+      );
+    } finally {
+      inFlightResetPinRef.current = false;
+      setResettingPin(false);
     }
   }
 
@@ -414,6 +618,17 @@ export function RidersSection({
       const data: unknown = await res.json().catch(() => ({}));
 
       if (!res.ok) {
+        const code = extractApiErrorCode(data);
+        if (res.status === 409 && code === "RIDER_INACTIVE") {
+          setRiders((prev) =>
+            prev.map((r) =>
+              r.id === deactivateTarget.id ? { ...r, active: false } : r
+            )
+          );
+          setDeactivateBlockedInactive(true);
+          setDeactivateError("This rider has already been deactivated.");
+          return;
+        }
         const fallback =
           res.status === 404
             ? "Rider not found or not assigned to your kitchen."
@@ -424,8 +639,9 @@ export function RidersSection({
 
       const updated = extractReturnedRider(data);
       if (updated) {
+        const cleanRider = stripGeneratedPin(updated);
         setRiders((prev) =>
-          prev.map((r) => (r.id === updated.id ? updated : r))
+          prev.map((r) => (r.id === cleanRider.id ? cleanRider : r))
         );
       } else {
         setRiders((prev) =>
@@ -780,18 +996,34 @@ export function RidersSection({
                       {/* Action */}
                       <td className="px-4 py-3.5 align-top whitespace-nowrap">
                         {rider.active ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDeactivateError(null);
-                              setDeactivateTarget(rider);
-                            }}
-                            aria-label={`Deactivate rider ${fullName}`}
-                            className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-red-500/10 text-red-400 border border-red-500/25 hover:bg-red-500/20 transition-colors"
-                          >
-                            <UserX className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>Deactivate</span>
-                          </button>
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setResetPinError(null);
+                                setResetPinBlockedInactive(false);
+                                setResetPinTarget(rider);
+                              }}
+                              aria-label={`Reset PIN for rider ${fullName}`}
+                              className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/30 hover:bg-amber-500/20 transition-colors"
+                            >
+                              <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Reset PIN</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeactivateError(null);
+                                setDeactivateBlockedInactive(false);
+                                setDeactivateTarget(rider);
+                              }}
+                              aria-label={`Deactivate rider ${fullName}`}
+                              className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-red-500/10 text-red-400 border border-red-500/25 hover:bg-red-500/20 transition-colors"
+                            >
+                              <UserX className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Deactivate</span>
+                            </button>
+                          </div>
                         ) : (
                           <span className="text-[11px] text-slate-600 italic">
                             Deactivated
@@ -907,9 +1139,9 @@ export function RidersSection({
                 </button>
                 <button
                   type="button"
-                  disabled={deactivating}
+                  disabled={deactivating || deactivateBlockedInactive}
                   onClick={() => void handleConfirmDeactivate()}
-                  className="px-4 py-2 rounded-xl bg-red-500 hover:bg-red-400 disabled:opacity-60 text-white font-black transition-colors inline-flex items-center gap-2"
+                  className="px-4 py-2 rounded-xl bg-red-500 hover:bg-red-400 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black transition-colors inline-flex items-center gap-2"
                 >
                   {deactivating && (
                     <Loader2
@@ -923,6 +1155,126 @@ export function RidersSection({
             </div>
           </div>
         </div>
+      )}
+      {/* Accessible Reset PIN Confirmation Dialog */}
+      {resetPinTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => {
+            if (!resettingPin) {
+              setResetPinTarget(null);
+              setResetPinError(null);
+            }
+          }}
+        >
+          <div
+            ref={resetPinDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reset-pin-rider-title"
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden outline-none"
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <KeyRound className="w-4 h-4 text-amber-400" aria-hidden="true" />
+                <h3
+                  id="reset-pin-rider-title"
+                  className="font-black text-white text-base"
+                >
+                  Reset Rider PIN
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={resettingPin}
+                onClick={() => {
+                  setResetPinTarget(null);
+                  setResetPinError(null);
+                }}
+                aria-label="Close reset rider PIN dialog"
+                className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-400 hover:text-white flex items-center justify-center transition-colors"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs text-slate-300">
+              <p className="leading-relaxed">
+                Generate a new 4-digit PIN for{" "}
+                <span className="font-bold text-white">
+                  {formatRiderName(resetPinTarget)}
+                </span>
+                ? This immediately signs them out of all active devices and
+                unlocks their account if locked after failed PIN attempts.
+              </p>
+
+              {resetPinError && (
+                <div
+                  role="alert"
+                  aria-live="polite"
+                  className="flex items-start gap-2.5 rounded-xl bg-red-500/10 border border-red-500/35 px-3.5 py-3 text-xs text-red-200"
+                >
+                  <AlertCircle
+                    className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <span className="leading-relaxed">{resetPinError}</span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  disabled={resettingPin}
+                  onClick={() => {
+                    setResetPinTarget(null);
+                    setResetPinError(null);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-300 font-bold transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={resettingPin || resetPinBlockedInactive}
+                  onClick={() => void handleConfirmResetPin()}
+                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-black transition-colors inline-flex items-center gap-2"
+                >
+                  {resettingPin && (
+                    <Loader2
+                      className="w-3.5 h-3.5 animate-spin"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{resettingPin ? "Resetting PIN…" : "Reset PIN"}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Non-dismissible One-Time Rider PIN Reveal Modal */}
+      {pinReveal && (
+        <RiderPinRevealModal
+          mode={pinReveal.mode}
+          riderName={pinReveal.riderName}
+          riderPhone={pinReveal.riderPhone}
+          generatedPin={pinReveal.generatedPin}
+          onDone={() => {
+            const completedMode = pinReveal.mode;
+            const completedName = pinReveal.riderName;
+            setPinReveal(null);
+            if (completedMode === "reset") {
+              setNotice({
+                tone: "success",
+                text: `A new PIN was issued for ${completedName} and prior sessions were signed out.`,
+              });
+            }
+          }}
+        />
       )}
     </section>
   );
