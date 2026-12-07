@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import {
   AlertCircle,
+  Bike,
   Loader2,
   Lock,
   MessageSquareText,
@@ -80,6 +81,7 @@ export function OrderPrepModal({
 
   const isQueue = selected.source === "queue";
   const isViewOnly = isQueue && Boolean(selected.order.viewOnly);
+  const isReadyForPickup = !isViewOnly && selected.order.status === "PREPARING";
   const nextStatus = getOpsNextStatus(selected.order.status);
   const transitionLabel = getOpsTransitionLabel(selected.order.status);
   const customerNote = (
@@ -399,8 +401,8 @@ export function OrderPrepModal({
           </div>
         </div>
 
-        {/* Footer: View-Only Lock Notice OR Single Forward Transition Button */}
-        {(isViewOnly || (nextStatus && transitionLabel)) && (
+        {/* Footer: View-Only Lock Notice, Passive Rider Pickup Notice, OR Single Forward Transition Button */}
+        {(isViewOnly || isReadyForPickup || (nextStatus && transitionLabel)) && (
           <div className="p-5 pt-4 border-t border-slate-800 shrink-0 bg-slate-900">
             {isViewOnly ? (
               <div className="flex items-center gap-2.5 p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-300">
@@ -408,6 +410,17 @@ export function OrderPrepModal({
                 <span>
                   This pre-order is view-only and cannot be transitioned until
                   the kitchen opens.
+                </span>
+              </div>
+            ) : isReadyForPickup ? (
+              <div className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-800/80 border border-slate-700 text-xs text-slate-300">
+                <Bike
+                  className="w-4 h-4 text-amber-400 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>
+                  Ready for rider pickup — riders claim prepared orders from the
+                  Rider Pool.
                 </span>
               </div>
             ) : nextStatus && transitionLabel ? (
