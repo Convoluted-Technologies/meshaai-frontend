@@ -60,6 +60,9 @@ type Step = "form" | "submitting" | "done";
 const inputCls =
   "w-full rounded-xl bg-neutral-50 px-4 py-3 text-sm text-neutral-900 ring-1 ring-neutral-200 outline-none transition placeholder:text-neutral-400 focus:bg-white focus:ring-2 focus:ring-[#e31b23]/50 disabled:opacity-60";
 
+// A phone number needs at least this many digits before we ask for confirmation
+const MIN_PHONE_DIGITS = 10;
+
 function Field({
   label,
   icon: Icon,
@@ -118,12 +121,8 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState("");
 
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpValue, setOtpValue] = useState("");
-  const [devOtp, setDevOtp] = useState("");
-  const [otpVerified, setOtpVerified] = useState(false);
-  const [otpLoading, setOtpLoading] = useState(false);
-  const [otpError, setOtpError] = useState("");
+  // Customer confirms riders can reach them on this number (replaces OTP for now)
+  const [phoneConfirmed, setPhoneConfirmed] = useState(false);
 
   const [savedAddresses, setSavedAddresses] = useState<SavedLocationItem[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<string>("custom");
@@ -135,6 +134,9 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
   const [submitError, setSubmitError] = useState("");
 
   const isFormLocked = step === "submitting";
+  const phoneDigits = phone.replace(/\D/g, "");
+  const phoneLooksValid = phoneDigits.length >= MIN_PHONE_DIGITS;
+  const canPay = phoneLooksValid && phoneConfirmed;
   const totalLabel = quote
     ? quote.grandTotalFormatted || formatPrice(quote.grandTotalKobo)
     : "";
@@ -147,7 +149,6 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
       if (s.phone) setPhoneLocal(s.phone);
       if (s.address) setAddressLocal(s.address);
       if (s.landmark) setLandmarkLocal(s.landmark);
-      setOtpVerified(true);
       fetchSavedAddresses(s.token);
     } else {
       if (cartPhone) setPhoneLocal(cartPhone);
@@ -229,7 +230,7 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
         setSession(userSession);
         setName(userSession.name);
         setPhoneLocal(userSession.phone);
-        setOtpVerified(true);
+        setPhoneConfirmed(false);
         fetchSavedAddresses(data.token);
       } else {
         setLoginError(
@@ -240,73 +241,6 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
       setLoginError("Network error. Please try again.");
     } finally {
       setLoginLoading(false);
-    }
-  }
-
-  async function handleSendOTP() {
-    if (!phone.trim()) {
-      setOtpError("Please enter your phone number first.");
-      return;
-    }
-    setOtpError("");
-    setOtpLoading(true);
-    try {
-      const res = await fetch("/api/auth/otp/request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setOtpSent(true);
-        if (data.devOtp) setDevOtp(data.devOtp);
-      } else {
-        setOtpError(
-          resolveErrorMessage(data, "Failed to send OTP. Try again."),
-        );
-      }
-    } catch {
-      setOtpError("Network error. Please try again.");
-    } finally {
-      setOtpLoading(false);
-    }
-  }
-
-  async function handleVerifyOTP() {
-    if (!otpValue.trim()) {
-      setOtpError("Please enter the OTP code.");
-      return;
-    }
-    setOtpError("");
-    setOtpLoading(true);
-    try {
-      const res = await fetch("/api/auth/otp/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, otp: otpValue, name }),
-      });
-      const data = await res.json();
-      if (res.ok && data.token) {
-        setOtpVerified(true);
-        const newSession: CustomerSession = {
-          id: data.customer?.id || "",
-          name: data.customer?.name || name,
-          phone,
-          token: data.token,
-          address,
-          landmark,
-        };
-        storeCustomerSession(newSession);
-        setSession(newSession);
-      } else {
-        setOtpError(
-          resolveErrorMessage(data, "Incorrect OTP. Please try again."),
-        );
-      }
-    } catch {
-      setOtpError("Network error verifying OTP.");
-    } finally {
-      setOtpLoading(false);
     }
   }
 
@@ -323,9 +257,11 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
   async function handlePlaceOrder() {
     if (!name.trim()) return setSubmitError("Please enter your full name.");
     if (!phone.trim()) return setSubmitError("Please enter your phone number.");
-    if (!otpVerified)
+    if (!phoneLooksValid)
+      return setSubmitError("Please enter a valid phone number.");
+    if (!phoneConfirmed)
       return setSubmitError(
-        "Please complete phone verification or sign in to continue.",
+        "Please confirm that riders can call you on this number.",
       );
     if (!address.trim())
       return setSubmitError("Please enter or select a delivery address.");
@@ -545,8 +481,8 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
                 </form>
               ) : (
                 <p className="text-sm leading-relaxed text-neutral-600">
-                  Enter your details below. We&apos;ll text a 6-digit code to
-                  confirm your phone number.
+                  Enter your details below. Riders will call this number to
+                  confirm your delivery.
                 </p>
               )}
             </div>
@@ -567,7 +503,7 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
                 type="button"
                 onClick={() => {
                   setSession(null);
-                  setOtpVerified(false);
+                  setPhoneConfirmed(false);
                 }}
                 className="text-xs font-semibold text-neutral-500 underline hover:text-neutral-800"
               >
@@ -590,89 +526,47 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
             </Field>
 
             <Field label="Phone number" icon={Phone}>
-              <div className="flex gap-2">
-                <input
-                  type="tel"
-                  placeholder="08012345678"
-                  value={phone}
-                  onChange={(e) => {
-                    setPhoneLocal(e.target.value);
-                    if (!session?.token) {
-                      setOtpSent(false);
-                      setOtpVerified(false);
-                      setOtpValue("");
-                    }
-                  }}
-                  disabled={isFormLocked || otpVerified}
-                  className={`${inputCls} flex-1 font-mono`}
-                />
-                {otpVerified ? (
-                  <div className="flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-50 px-4 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                    <BadgeCheck className="h-4 w-4" /> Verified
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleSendOTP}
-                    disabled={otpLoading || isFormLocked}
-                    className="shrink-0 rounded-xl bg-neutral-900 px-4 text-xs font-semibold text-white transition hover:bg-neutral-700 disabled:opacity-50"
-                  >
-                    {otpLoading && !otpSent ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : otpSent ? (
-                      "Resend"
-                    ) : (
-                      "Send code"
-                    )}
-                  </button>
-                )}
-              </div>
+              <input
+                type="tel"
+                inputMode="tel"
+                placeholder="08012345678"
+                value={phone}
+                onChange={(e) => {
+                  setPhoneLocal(e.target.value);
+                  // Any change to the number means they must confirm again
+                  setPhoneConfirmed(false);
+                }}
+                disabled={isFormLocked}
+                className={`${inputCls} font-mono`}
+              />
 
-              {otpSent && !otpVerified && (
-                <div className="mt-2 space-y-2 rounded-2xl bg-[#e31b23]/5 p-3.5 ring-1 ring-[#e31b23]/15">
-                  <p className="text-xs text-neutral-600">
-                    Enter the code sent to{" "}
-                    <strong className="font-mono">{phone}</strong>
-                    {devOtp && (
-                      <span className="ml-1 font-mono font-bold text-[#e31b23]">
-                        (Dev: {devOtp})
-                      </span>
-                    )}
-                  </p>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      placeholder="000000"
-                      value={otpValue}
-                      onChange={(e) =>
-                        setOtpValue(e.target.value.replace(/\D/g, ""))
-                      }
-                      disabled={otpLoading || isFormLocked}
-                      className={`${inputCls} flex-1 bg-white text-center font-mono text-base tracking-[0.35em]`}
-                    />
-                    <button
-                      type="button"
-                      onClick={handleVerifyOTP}
-                      disabled={
-                        otpLoading || otpValue.length < 4 || isFormLocked
-                      }
-                      className="shrink-0 rounded-xl bg-[#e31b23] px-5 text-sm font-bold text-white transition hover:bg-[#c9151c] disabled:opacity-50"
-                    >
-                      {otpLoading ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        "Verify"
-                      )}
-                    </button>
-                  </div>
-                </div>
-              )}
-              {otpError && (
-                <p className="mt-1 text-xs font-medium text-[#e31b23]">
-                  {otpError}
-                </p>
+              {phoneLooksValid && (
+                <label
+                  className={`mt-2 flex cursor-pointer items-start gap-3 rounded-2xl p-3.5 ring-1 transition ${
+                    phoneConfirmed
+                      ? "bg-emerald-50 ring-2 ring-emerald-500"
+                      : "bg-[#e31b23]/5 ring-[#e31b23]/20"
+                  } ${isFormLocked ? "pointer-events-none opacity-60" : ""}`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={phoneConfirmed}
+                    onChange={(e) => setPhoneConfirmed(e.target.checked)}
+                    disabled={isFormLocked}
+                    className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[#e31b23]"
+                  />
+                  <span className="space-y-1">
+                    <span className="block text-sm text-neutral-700">
+                      Riders will call you on this number:{" "}
+                      <strong className="font-mono text-neutral-900">
+                        {phone.trim()}
+                      </strong>
+                    </span>
+                    <span className="block text-sm font-semibold text-neutral-900">
+                      Yes, this number is correct and I&apos;ll pick up calls
+                    </span>
+                  </span>
+                </label>
               )}
             </Field>
           </div>
@@ -834,7 +728,7 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
 
           <button
             onClick={handlePlaceOrder}
-            disabled={isFormLocked || !otpVerified}
+            disabled={isFormLocked || !canPay}
             className="flex h-14 w-full items-center justify-between rounded-full bg-[#e31b23] px-6 text-sm font-bold text-white shadow-lg shadow-[#e31b23]/25 transition hover:bg-[#c9151c] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isFormLocked ? (
@@ -852,14 +746,14 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
           </button>
 
           <p className="flex items-center justify-center gap-1.5 text-xs text-neutral-400">
-            {otpVerified ? (
+            {canPay ? (
               <ShieldCheck className="h-3.5 w-3.5" />
             ) : (
               <Lock className="h-3.5 w-3.5" />
             )}
-            {otpVerified
+            {canPay
               ? "Secure, encrypted payment by Flutterwave"
-              : "Verify your phone to continue"}
+              : "Confirm your phone number to continue"}
           </p>
         </div>
       </div>
