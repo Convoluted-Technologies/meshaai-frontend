@@ -1,12 +1,53 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { AlertCircle, Eye, EyeOff, Loader2, ShieldCheck, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Loader2,
+  LocateFixed,
+  PenLine,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 import type {
   Kitchen,
   KitchenCreatePayload,
   KitchenUpdatePayload,
 } from "@/lib/types";
+
+type LocationInputMode = "current" | "manual";
+type GeolocationStatus =
+  | "idle"
+  | "requesting"
+  | "captured"
+  | "denied"
+  | "unavailable"
+  | "error";
+
+interface GeolocationFix {
+  latitude: number;
+  longitude: number;
+  accuracyMeters: number | null;
+}
+
+const GEO_OPTIONS: PositionOptions = {
+  enableHighAccuracy: true,
+  timeout: 15_000,
+  maximumAge: 0,
+};
+
+/**
+ * Formats a GPS coordinate cleanly to 6 decimal places (~0.11m precision)
+ * without trailing floating-point noise.
+ */
+function formatCoordinate(value: number): string {
+  return String(Number(value.toFixed(6)));
+}
 
 export interface KitchenDrawerProps {
   mode: "create" | "edit";
@@ -84,8 +125,8 @@ function buildInitialForm(
 
   return {
     name: "",
-    latitude: "9.0765",
-    longitude: "7.3986",
+    latitude: "",
+    longitude: "",
     timezone: "Africa/Lagos",
     openTime: "06:00:00",
     closeTime: "22:00:00",
@@ -121,8 +162,196 @@ export function KitchenDrawer({
   const [form, setForm] = useState<KitchenFormState>(() =>
     buildInitialForm(mode, kitchen)
   );
+  const [locationMode, setLocationMode] =
+    useState<LocationInputMode>("current");
+  const [geoStatus, setGeoStatus] = useState<GeolocationStatus>(() =>
+    mode === "create" ? "requesting" : "idle"
+  );
+  const [geoMessage, setGeoMessage] = useState<string | null>(() =>
+    mode === "create"
+      ? "Allow location access in your browser to capture this kitchen's coordinates."
+      : null
+  );
+  const [geoAccuracyMeters, setGeoAccuracyMeters] = useState<number | null>(
+    null
+  );
   const [showWebhookUrl, setShowWebhookUrl] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  const locationModeRef = useRef<LocationInputMode>("current");
+  const geoSeqRef = useRef(0);
+  const isMountedRef = useRef(true);
+
+  const savedLat =
+    mode === "edit" && kitchen && Number.isFinite(kitchen.latitude)
+      ? String(kitchen.latitude)
+      : "";
+  const savedLng =
+    mode === "edit" && kitchen && Number.isFinite(kitchen.longitude)
+      ? String(kitchen.longitude)
+      : "";
+
+  const requestCurrentLocation = useCallback(() => {
+    const seq = ++geoSeqRef.current;
+
+    if (
+      typeof window !== "undefined" &&
+      window.isSecureContext === false
+    ) {
+      setGeoStatus("unavailable");
+      setGeoAccuracyMeters(null);
+      setGeoMessage(
+        "Browser location requires a secure (HTTPS) connection. Switch to Manual Input to enter coordinates."
+      );
+      return;
+    }
+
+    if (
+      typeof navigator === "undefined" ||
+      !("geolocation" in navigator) ||
+      !navigator.geolocation
+    ) {
+      setGeoStatus("unavailable");
+      setGeoAccuracyMeters(null);
+      setGeoMessage(
+        "This browser does not support location detection. Switch to Manual Input to enter coordinates."
+      );
+      return;
+    }
+
+    setGeoStatus("requesting");
+    setGeoAccuracyMeters(null);
+    setGeoMessage(
+      "Detecting your current location… Allow browser access if prompted."
+    );
+    setValidationError(null);
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        if (
+          !isMountedRef.current ||
+          geoSeqRef.current !== seq ||
+          locationModeRef.current !== "current"
+        ) {
+          return;
+        }
+
+        const { latitude, longitude, accuracy } = position.coords;
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+          setGeoStatus("error");
+          setGeoMessage(
+            "Received invalid GPS coordinates. Tap Retry or switch to Manual Input."
+          );
+          return;
+        }
+
+        const fix: GeolocationFix = {
+          latitude,
+          longitude,
+          accuracyMeters:
+            typeof accuracy === "number" && Number.isFinite(accuracy)
+              ? Math.round(accuracy)
+              : null,
+        };
+
+        setForm((prev) => ({
+          ...prev,
+          latitude: formatCoordinate(fix.latitude),
+          longitude: formatCoordinate(fix.longitude),
+        }));
+        setGeoAccuracyMeters(fix.accuracyMeters);
+        setGeoStatus("captured");
+        setGeoMessage("Current location captured and applied.");
+        setValidationError(null);
+      },
+      (geoErr) => {
+        if (
+          !isMountedRef.current ||
+          geoSeqRef.current !== seq ||
+          locationModeRef.current !== "current"
+        ) {
+          return;
+        }
+
+        setGeoAccuracyMeters(null);
+        switch (geoErr.code) {
+          case geoErr.PERMISSION_DENIED:
+            setGeoStatus("denied");
+            setGeoMessage(
+              "Location access was denied. Enable browser location permission and try again, or switch to Manual Input."
+            );
+            return;
+          case geoErr.POSITION_UNAVAILABLE:
+            setGeoStatus("unavailable");
+            setGeoMessage(
+              "Your current position is unavailable right now. Turn on device Location services and retry, or switch to Manual Input."
+            );
+            return;
+          case geoErr.TIMEOUT:
+            setGeoStatus("error");
+            setGeoMessage(
+              "Location request timed out. Move to an area with better signal and retry, or switch to Manual Input."
+            );
+            return;
+          default:
+            setGeoStatus("error");
+            setGeoMessage(
+              "Unable to detect your current location. Retry or switch to Manual Input."
+            );
+        }
+      },
+      GEO_OPTIONS
+    );
+  }, []);
+
+  // Track mount lifetime and auto-request location in create mode (default = current location)
+  useEffect(() => {
+    isMountedRef.current = true;
+    if (mode === "create") {
+      queueMicrotask(() => {
+        if (isMountedRef.current && locationModeRef.current === "current") {
+          requestCurrentLocation();
+        }
+      });
+    }
+    return () => {
+      isMountedRef.current = false;
+      geoSeqRef.current += 1;
+    };
+  }, [mode, requestCurrentLocation]);
+
+  function handleSelectLocationMode(nextMode: LocationInputMode) {
+    if (nextMode === locationMode) return;
+    locationModeRef.current = nextMode;
+    setLocationMode(nextMode);
+    setValidationError(null);
+
+    if (nextMode === "manual") {
+      geoSeqRef.current += 1;
+      if (geoStatus === "requesting") {
+        setGeoStatus("idle");
+        setGeoMessage(null);
+      }
+      return;
+    }
+
+    // Switching back to "Use My Current Location" triggers location capture
+    requestCurrentLocation();
+  }
+
+  function handleRestoreSavedCoordinates() {
+    if (!savedLat || !savedLng) return;
+    geoSeqRef.current += 1;
+    setForm((prev) => ({
+      ...prev,
+      latitude: savedLat,
+      longitude: savedLng,
+    }));
+    setGeoStatus("idle");
+    setGeoAccuracyMeters(null);
+    setGeoMessage("Restored the kitchen's previously saved coordinates.");
+    setValidationError(null);
+  }
 
   // Close drawer on Escape key unless a save request is actively in flight
   useEffect(() => {
@@ -165,11 +394,19 @@ export function KitchenDrawer({
       return;
     }
     if (!latitudeRaw || !Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
-      setValidationError("Latitude must be a valid number between -90 and 90.");
+      setValidationError(
+        locationMode === "current"
+          ? "Capture your current location or switch to Manual Input to enter Latitude (-90 to 90)."
+          : "Latitude must be a valid number between -90 and 90."
+      );
       return;
     }
     if (!longitudeRaw || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
-      setValidationError("Longitude must be a valid number between -180 and 180.");
+      setValidationError(
+        locationMode === "current"
+          ? "Capture your current location or switch to Manual Input to enter Longitude (-180 to 180)."
+          : "Longitude must be a valid number between -180 and 180."
+      );
       return;
     }
     if (!openTime || !closeTime) {
@@ -315,43 +552,233 @@ export function KitchenDrawer({
           </div>
 
           {/* Geographic Coordinates */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="kitchen-latitude"
-                className="text-xs font-semibold text-slate-400 uppercase tracking-wider block"
-              >
-                Latitude *
-              </label>
-              <input
-                id="kitchen-latitude"
-                type="number"
-                step="any"
-                required
-                value={form.latitude}
-                onChange={(e) => setForm({ ...form, latitude: e.target.value })}
-                placeholder="9.0765"
-                className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 font-mono outline-none transition-all"
-              />
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
+                Kitchen Location *
+              </span>
+              {mode === "edit" &&
+                savedLat &&
+                savedLng &&
+                (form.latitude !== savedLat || form.longitude !== savedLng) && (
+                  <button
+                    type="button"
+                    onClick={handleRestoreSavedCoordinates}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-400 hover:text-amber-300 transition-colors"
+                  >
+                    <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                    <span>Restore saved coordinates</span>
+                  </button>
+                )}
             </div>
-            <div className="space-y-1.5">
-              <label
-                htmlFor="kitchen-longitude"
-                className="text-xs font-semibold text-slate-400 uppercase tracking-wider block"
+
+            {/* Side-by-side Location Source Selector (Current Location default vs Manual Input) */}
+            <div
+              role="group"
+              aria-label="Kitchen location entry mode"
+              className="grid grid-cols-2 gap-2"
+            >
+              <button
+                type="button"
+                aria-pressed={locationMode === "current"}
+                onClick={() => handleSelectLocationMode("current")}
+                className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold border transition-all ${
+                  locationMode === "current"
+                    ? "bg-amber-500 text-slate-950 border-amber-500 shadow-sm shadow-amber-500/20"
+                    : "bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-600 hover:text-white"
+                }`}
               >
-                Longitude *
-              </label>
-              <input
-                id="kitchen-longitude"
-                type="number"
-                step="any"
-                required
-                value={form.longitude}
-                onChange={(e) => setForm({ ...form, longitude: e.target.value })}
-                placeholder="7.3986"
-                className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 font-mono outline-none transition-all"
-              />
+                <LocateFixed className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Use My Current Location</span>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={locationMode === "manual"}
+                onClick={() => handleSelectLocationMode("manual")}
+                className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold border transition-all ${
+                  locationMode === "manual"
+                    ? "bg-amber-500 text-slate-950 border-amber-500 shadow-sm shadow-amber-500/20"
+                    : "bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-600 hover:text-white"
+                }`}
+              >
+                <PenLine className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Manual Input</span>
+              </button>
             </div>
+
+            {locationMode === "current" ? (
+              <div className="rounded-xl bg-slate-950 border border-slate-700 p-4 space-y-3">
+                {/* Status & Permission Feedback */}
+                {geoStatus === "requesting" ? (
+                  <div
+                    role="status"
+                    className="flex items-center gap-2.5 text-xs text-amber-300"
+                  >
+                    <Loader2
+                      className="w-4 h-4 animate-spin shrink-0 text-amber-400"
+                      aria-hidden="true"
+                    />
+                    <span>{geoMessage}</span>
+                  </div>
+                ) : geoStatus === "denied" ||
+                  geoStatus === "unavailable" ||
+                  geoStatus === "error" ? (
+                  <div
+                    role="alert"
+                    className="rounded-lg bg-red-500/10 border border-red-500/30 p-3 space-y-2.5 text-xs text-red-200"
+                  >
+                    <div className="flex items-start gap-2">
+                      <AlertCircle
+                        className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      />
+                      <span className="leading-relaxed">{geoMessage}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={requestCurrentLocation}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 font-bold text-red-100 transition-colors"
+                      >
+                        <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                        <span>Try Again</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectLocationMode("manual")}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 font-semibold text-slate-200 transition-colors"
+                      >
+                        <PenLine className="w-3 h-3" aria-hidden="true" />
+                        <span>Enter Manually</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : geoStatus === "captured" ? (
+                  <div
+                    role="status"
+                    className="flex items-center justify-between gap-2 text-xs text-emerald-300"
+                  >
+                    <span className="inline-flex items-center gap-1.5 font-semibold">
+                      <CheckCircle2
+                        className="w-4 h-4 text-emerald-400 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {geoMessage}
+                        {geoAccuracyMeters !== null
+                          ? ` (±${geoAccuracyMeters} m)`
+                          : ""}
+                      </span>
+                    </span>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400">
+                    {geoMessage ||
+                      (mode === "edit"
+                        ? "Showing saved coordinates. Capture current location to update them with your device GPS."
+                        : "Allow location access to capture coordinates automatically.")}
+                  </p>
+                )}
+
+                {/* Captured / Active Coordinates Readout + Trigger */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-lg bg-slate-900 border border-slate-800 px-3 py-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                      Latitude
+                    </p>
+                    <p className="font-mono text-sm text-slate-100 mt-0.5">
+                      {form.latitude || "—"}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-slate-900 border border-slate-800 px-3 py-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                      Longitude
+                    </p>
+                    <p className="font-mono text-sm text-slate-100 mt-0.5">
+                      {form.longitude || "—"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    disabled={geoStatus === "requesting" || saving}
+                    onClick={requestCurrentLocation}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 border border-slate-700 text-xs font-bold text-slate-100 transition-colors"
+                  >
+                    {geoStatus === "requesting" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <LocateFixed className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                    )}
+                    <span>
+                      {geoStatus === "captured"
+                        ? "Refresh Current Location"
+                        : mode === "edit" && form.latitude && form.longitude
+                          ? "Capture Current Location"
+                          : "Detect Current Location"}
+                    </span>
+                  </button>
+
+                  <span className="text-[11px] text-slate-500">
+                    Need custom coordinates? Switch to{" "}
+                    <button
+                      type="button"
+                      onClick={() => handleSelectLocationMode("manual")}
+                      className="text-amber-400 hover:text-amber-300 font-semibold underline"
+                    >
+                      Manual Input
+                    </button>
+                    .
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="kitchen-latitude"
+                    className="text-xs font-semibold text-slate-400 uppercase tracking-wider block"
+                  >
+                    Latitude *
+                  </label>
+                  <input
+                    id="kitchen-latitude"
+                    type="number"
+                    step="any"
+                    required
+                    value={form.latitude}
+                    onChange={(e) =>
+                      setForm({ ...form, latitude: e.target.value })
+                    }
+                    placeholder="9.0765"
+                    className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 font-mono outline-none transition-all"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="kitchen-longitude"
+                    className="text-xs font-semibold text-slate-400 uppercase tracking-wider block"
+                  >
+                    Longitude *
+                  </label>
+                  <input
+                    id="kitchen-longitude"
+                    type="number"
+                    step="any"
+                    required
+                    value={form.longitude}
+                    onChange={(e) =>
+                      setForm({ ...form, longitude: e.target.value })
+                    }
+                    placeholder="7.3986"
+                    className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 font-mono outline-none transition-all"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Timezone */}
@@ -628,7 +1055,7 @@ export function KitchenDrawer({
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || geoStatus === "requesting"}
               className="flex-1 py-3 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-black text-sm rounded-xl shadow-lg shadow-amber-500/25 transition-all inline-flex items-center justify-center gap-2"
             >
               {saving && (
