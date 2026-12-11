@@ -1247,6 +1247,11 @@ function AdminPageContent() {
                         <span className="font-mono font-black text-amber-400 text-lg">
                           #{selectedOrder.code}
                         </span>
+                        {selectedOrder.customerName && (
+                          <p className="text-xs font-bold text-white mt-0.5">
+                            {selectedOrder.customerName}
+                          </p>
+                        )}
                         <p className="text-xs text-slate-400 mt-0.5 font-mono">{selectedOrder.phone}</p>
                       </div>
                       <div className="flex items-center gap-2">
@@ -1270,10 +1275,66 @@ function AdminPageContent() {
                           <p className="text-slate-400">📍 {selectedOrder.location.landmark}</p>
                         )}
                         {selectedOrder.note && (
-                          <p className="text-amber-400 italic">💬 "{selectedOrder.note}"</p>
+                          <p className="text-amber-400 italic">💬 &quot;{selectedOrder.note}&quot;</p>
                         )}
                         <p className="font-bold text-white mt-1">{formatNGN(selectedOrder.totalKobo)}</p>
                       </div>
+
+                      {/* Order Items & Preparation Options */}
+                      {selectedOrder.items && selectedOrder.items.length > 0 && (
+                        <div className="rounded-xl bg-slate-800/60 border border-slate-700/80 p-3.5 space-y-2.5 text-xs">
+                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                            Order Items ({selectedOrder.items.length})
+                          </p>
+                          <div className="space-y-2">
+                            {selectedOrder.items.map((item, idx) => (
+                              <div
+                                key={`${item.presetId}-${idx}`}
+                                className="rounded-lg bg-slate-900/70 border border-slate-700/70 p-2.5 space-y-1.5"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <p className="font-bold text-white">
+                                    <span className="font-mono text-amber-400 mr-1">
+                                      {item.qty}×
+                                    </span>
+                                    {item.presetName}
+                                  </p>
+                                  <span className="font-mono font-bold text-slate-300 shrink-0">
+                                    {formatNGN(item.totalKobo || 0)}
+                                  </span>
+                                </div>
+                                {item.options && item.options.length > 0 && (
+                                  <div className="flex flex-wrap gap-1">
+                                    {item.options.map((opt, optIdx) => (
+                                      <span
+                                        key={`${opt.groupId}-${opt.optionId}-${optIdx}`}
+                                        className="inline-flex items-center rounded-md bg-emerald-500/15 border border-emerald-500/35 px-1.5 py-0.5 text-[10px] font-bold text-emerald-200"
+                                      >
+                                        <span className="text-emerald-400/90 font-semibold mr-1">
+                                          {opt.groupName}:
+                                        </span>
+                                        <span>{opt.optionName}</span>
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                                {item.extras && item.extras.length > 0 && (
+                                  <ul className="pl-2.5 border-l border-amber-500/35 space-y-0.5 text-[11px] text-slate-300">
+                                    {item.extras.map((ex, exIdx) => (
+                                      <li key={`${ex.extraId}-${exIdx}`}>
+                                        + {ex.name}
+                                        {ex.quantity && ex.quantity > 1
+                                          ? ` × ${ex.quantity}`
+                                          : ""}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
 
                       {/* Rider Dispatch Info (riders self-claim from the Rider Pool) */}
                       <div className="rounded-xl bg-slate-800/60 border border-slate-700/80 p-3.5 space-y-1 text-xs">

@@ -186,21 +186,28 @@ export function OrderPrepModal({
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div className="bg-slate-800/80 rounded-xl p-3 border border-slate-800">
                   <p className="text-slate-500 mb-1">
-                    {selected.order.customerPhone
+                    {selected.order.customerName || selected.order.customerPhone
                       ? "Customer"
                       : selected.order.confirmedAt
                         ? "Confirmed At"
                         : "Kitchen"}
                   </p>
+                  {selected.order.customerName && (
+                    <p className="font-bold text-white truncate">
+                      {selected.order.customerName}
+                    </p>
+                  )}
                   <p className="font-mono font-bold text-white truncate">
                     {selected.order.customerPhone
                       ? selected.order.customerPhone
-                      : selected.order.confirmedAt
-                        ? formatInKitchenTimezone(
-                            selected.order.confirmedAt,
-                            kitchenTimezone
-                          )
-                        : selected.order.kitchenName || kitchenName || "—"}
+                      : selected.order.customerName
+                        ? selected.order.kitchenName || kitchenName || "—"
+                        : selected.order.confirmedAt
+                          ? formatInKitchenTimezone(
+                              selected.order.confirmedAt,
+                              kitchenTimezone
+                            )
+                          : selected.order.kitchenName || kitchenName || "—"}
                   </p>
                 </div>
                 <div className="bg-slate-800/80 rounded-xl p-3 border border-slate-800">
@@ -239,6 +246,11 @@ export function OrderPrepModal({
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div className="bg-slate-800/80 rounded-xl p-3 border border-slate-800">
                   <p className="text-slate-500 mb-1">Customer</p>
+                  {selected.order.customerName && (
+                    <p className="font-bold text-white truncate">
+                      {selected.order.customerName}
+                    </p>
+                  )}
                   <p className="font-mono font-bold text-white">
                     {selected.order.phone || "—"}
                   </p>
@@ -314,6 +326,22 @@ export function OrderPrepModal({
                         </p>
                       </div>
 
+                      {item.options && item.options.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {item.options.map((opt, optIdx) => (
+                            <span
+                              key={`${opt.groupId}-${opt.optionId}-${optIdx}`}
+                              className="inline-flex items-center rounded-md bg-emerald-500/15 border border-emerald-500/35 px-2 py-0.5 text-[11px] font-bold text-emerald-200"
+                            >
+                              <span className="text-emerald-400/90 font-semibold mr-1">
+                                {opt.groupName}:
+                              </span>
+                              <span>{opt.optionName}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
                       {item.modifiers && item.modifiers.length > 0 && (
                         <ul
                           aria-label={`Modifiers for ${item.presetName}`}
@@ -367,6 +395,22 @@ export function OrderPrepModal({
                         {formatNGN(item.totalKobo || 0)}
                       </p>
                     </div>
+
+                    {item.options && item.options.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {item.options.map((opt, optIdx) => (
+                          <span
+                            key={`${opt.groupId}-${opt.optionId}-${optIdx}`}
+                            className="inline-flex items-center rounded-md bg-emerald-500/15 border border-emerald-500/35 px-2 py-0.5 text-[11px] font-bold text-emerald-200"
+                          >
+                            <span className="text-emerald-400/90 font-semibold mr-1">
+                              {opt.groupName}:
+                            </span>
+                            <span>{opt.optionName}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
 
                     {item.extras && item.extras.length > 0 && (
                       <ul

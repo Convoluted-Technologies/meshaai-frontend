@@ -30,6 +30,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   PRESET_NOT_FOUND:         'One or more items in your cart is currently sold out or unavailable.',
   PRESET_UNAVAILABLE:       'One or more items in your cart is currently sold out or unavailable.',
   INVALID_MODIFIERS:        'Invalid modifier options selected for this meal item.',
+  INVALID_OPTION_SELECTION: 'One of the selected meal preparation options is no longer available. Please remove the affected item from your cart and add it again.',
   ORDER_NOT_PAYABLE:        'Payment cannot be initiated. This order is already paid or cancelled.',
   ORDER_CANNOT_BE_CANCELLED:'Your food is already being prepared in the kitchen and cannot be cancelled.',
   ORDER_ALREADY_CANCELLED:  'This order has already been cancelled.',

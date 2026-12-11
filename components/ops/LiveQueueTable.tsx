@@ -191,6 +191,11 @@ export function LiveQueueTable({
                       >
                         {order.code}
                       </button>
+                      {order.customerName?.trim() && (
+                        <p className="text-[11px] font-semibold text-slate-200 mt-0.5 truncate max-w-[160px]">
+                          {order.customerName.trim()}
+                        </p>
+                      )}
                       <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
@@ -224,6 +229,21 @@ export function LiveQueueTable({
                                 </span>
                                 <span>{item.presetName}</span>
                               </div>
+                              {item.options && item.options.length > 0 && (
+                                <div className="mt-1 flex flex-wrap gap-1">
+                                  {item.options.map((opt, optIdx) => (
+                                    <span
+                                      key={`${opt.groupId}-${opt.optionId}-${optIdx}`}
+                                      className="inline-flex items-center rounded-md bg-emerald-500/15 border border-emerald-500/35 px-1.5 py-0.5 text-[10px] font-bold text-emerald-200 leading-tight"
+                                    >
+                                      <span className="text-emerald-400/90 font-semibold mr-1">
+                                        {opt.groupName}:
+                                      </span>
+                                      <span>{opt.optionName}</span>
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
                               {item.modifiers && item.modifiers.length > 0 && (
                                 <ul className="pl-3 mt-0.5 border-l border-amber-500/35 space-y-0.5">
                                   {item.modifiers.map((mod, modIdx) => (

@@ -22,6 +22,7 @@ import {
   LocateFixed,
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
+import { formatPrepOptionsLabel } from "@/lib/prepOptions";
 import CheckoutModal from "@/components/CheckoutModal";
 
 // Leaflet requires `window`, so load on the client only
@@ -286,18 +287,19 @@ export default function CartDrawer() {
               ) : (
                 <>
                   <ul className="space-y-3">
-                    {cartEntries.map(([presetId, line]) => {
-                      const preset = presets.find((p) => p.id === presetId);
+                    {cartEntries.map(([lineKey, line]) => {
+                      const preset = presets.find((p) => p.id === line.presetId);
                       if (!preset) return null;
                       const extrasTotal = line.extras.reduce(
                         (s, e) => s + e.priceKobo,
                         0,
                       );
                       const unitTotal = preset.priceKobo + extrasTotal;
+                      const prepLabel = formatPrepOptionsLabel(line.options);
 
                       return (
                         <li
-                          key={presetId}
+                          key={lineKey}
                           className="flex gap-3 rounded-2xl bg-white p-3 ring-1 ring-neutral-200"
                         >
                           <img
@@ -316,7 +318,7 @@ export default function CartDrawer() {
                                 </p>
                               </div>
                               <button
-                                onClick={() => removeFromCart(presetId)}
+                                onClick={() => removeFromCart(lineKey)}
                                 aria-label={`Remove ${preset.name}`}
                                 className="rounded-full p-1.5 text-neutral-300 transition hover:bg-red-50 hover:text-[#e31b23]"
                               >
@@ -324,8 +326,14 @@ export default function CartDrawer() {
                               </button>
                             </div>
 
+                            {prepLabel && (
+                              <p className="mt-1 text-[11px] font-medium text-neutral-600 leading-snug">
+                                {prepLabel}
+                              </p>
+                            )}
+
                             {line.extras.length > 0 && (
-                              <p className="mt-1 line-clamp-2 text-[11px] text-neutral-500">
+                              <p className="mt-0.5 line-clamp-2 text-[11px] text-neutral-500">
                                 {line.extras
                                   .map((ex) => `+ ${ex.name}`)
                                   .join(", ")}
@@ -335,7 +343,7 @@ export default function CartDrawer() {
                             <div className="mt-auto flex items-center justify-between pt-2">
                               <div className="flex items-center rounded-full bg-neutral-100 p-0.5">
                                 <button
-                                  onClick={() => updateQuantity(presetId, -1)}
+                                  onClick={() => updateQuantity(lineKey, -1)}
                                   aria-label="Decrease quantity"
                                   className="grid h-7 w-7 place-items-center rounded-full text-neutral-700 transition hover:bg-white active:scale-90"
                                 >
@@ -345,7 +353,7 @@ export default function CartDrawer() {
                                   {line.qty}
                                 </span>
                                 <button
-                                  onClick={() => updateQuantity(presetId, 1)}
+                                  onClick={() => updateQuantity(lineKey, 1)}
                                   aria-label="Increase quantity"
                                   className="grid h-7 w-7 place-items-center rounded-full text-neutral-700 transition hover:bg-white active:scale-90"
                                 >
@@ -372,6 +380,16 @@ export default function CartDrawer() {
                   {isOutOfZone && quoteError && (
                     <div className="flex items-start gap-2 rounded-2xl bg-orange-50 p-3.5 text-xs font-medium leading-relaxed text-orange-700 ring-1 ring-orange-200">
                       <Globe className="mt-0.5 h-4 w-4 shrink-0" />
+                      {quoteError}
+                    </div>
+                  )}
+
+                  {!isOperationallyClosed && !isOutOfZone && quoteError && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 rounded-2xl bg-red-50 p-3.5 text-xs font-medium leading-relaxed text-red-700 ring-1 ring-red-200"
+                    >
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                       {quoteError}
                     </div>
                   )}

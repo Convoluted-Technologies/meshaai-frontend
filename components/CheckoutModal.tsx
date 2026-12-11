@@ -23,6 +23,10 @@ import {
 import { useCart } from "@/context/CartContext";
 import { resolveErrorMessage } from "@/lib/errorCodes";
 import {
+  formatPrepOptionsLabel,
+  toQuoteOptionPayload,
+} from "@/lib/prepOptions";
+import {
   getStoredCustomerSession,
   storeCustomerSession,
   CustomerSession,
@@ -283,9 +287,14 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
       setLng(resolvedLng);
     }
 
-    const items = Object.entries(cart)
-      .filter(([_, l]) => l.qty > 0)
-      .map(([presetId, l]) => ({ presetId, qty: l.qty, extras: l.extras }));
+    const items = Object.values(cart)
+      .filter((l) => l.qty > 0)
+      .map((l) => ({
+        presetId: l.presetId,
+        qty: l.qty,
+        extras: l.extras,
+        options: toQuoteOptionPayload(l.options),
+      }));
 
     try {
       const idempotencyKey = `idem_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
@@ -719,6 +728,50 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
 
         {/* Sticky footer */}
         <div className="space-y-3 border-t border-neutral-100 bg-white p-4 sm:p-5">
+          {/* Compact always-visible Order Summary from backend-resolved quote.items */}
+          {quote && quote.items && quote.items.length > 0 && (
+            <div
+              aria-label="Order summary"
+              className="max-h-36 overflow-y-auto rounded-2xl bg-neutral-50 px-3.5 py-2.5 ring-1 ring-neutral-200/80"
+            >
+              <ul className="divide-y divide-neutral-200/70">
+                {quote.items.map((item, idx) => {
+                  const prepLabel = formatPrepOptionsLabel(item.options);
+                  const extrasLabel = (item.extras || [])
+                    .map((ex) => ex.name)
+                    .filter(Boolean)
+                    .join(", ");
+
+                  return (
+                    <li
+                      key={`${item.presetId}-${idx}`}
+                      className="py-1.5 first:pt-0 last:pb-0"
+                    >
+                      <div className="flex items-baseline justify-between gap-3 text-xs">
+                        <span className="font-bold text-neutral-900">
+                          {item.qty}× {item.presetName}
+                        </span>
+                        <span className="shrink-0 font-mono font-bold tabular-nums text-neutral-700">
+                          {item.totalFormatted || formatPrice(item.totalKobo)}
+                        </span>
+                      </div>
+                      {prepLabel && (
+                        <p className="mt-0.5 pl-4 text-[11px] font-medium text-neutral-600 leading-snug">
+                          {prepLabel}
+                        </p>
+                      )}
+                      {extrasLabel && (
+                        <p className="mt-0.5 pl-4 text-[11px] text-neutral-500 leading-snug">
+                          + {extrasLabel}
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+
           {submitError && (
             <div className="flex items-start gap-2 rounded-xl bg-red-50 p-3 text-xs font-medium text-[#e31b23] ring-1 ring-red-200">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />

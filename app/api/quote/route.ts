@@ -1,6 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { backendFetch, adaptQuote } from '@/lib/backend';
-import { QuoteRequest } from '@/lib/types';
+import { toQuoteOptionPayload } from '@/lib/prepOptions';
+import type { QuoteRequest } from '@/lib/types';
+
+interface IncomingExtraShape {
+  extraId?: string;
+  id?: string;
+}
+
+function extractProblemCode(raw: unknown): string | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const props =
+    obj.properties && typeof obj.properties === 'object' && !Array.isArray(obj.properties)
+      ? (obj.properties as Record<string, unknown>)
+      : undefined;
+  const code = obj.code || obj.errorCode || props?.code || props?.errorCode;
+  return typeof code === 'string' && code.trim() ? code.trim() : undefined;
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -23,19 +40,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Map frontend SelectedExtra[] → backend modifiers [{ modifierId, qty }]
+    // Map frontend extras & preparation options → backend quote lines
     const lines = body.items.map((item) => ({
       presetId: item.presetId,
       qty: item.qty,
-      modifiers: (item.extras || []).map((e: any) => ({
-        modifierId: e.extraId || e.id,
-        qty: 1,
-      })).filter((m: any) => m.modifierId),
+      modifiers: (item.extras || [])
+        .map((e: IncomingExtraShape) => ({
+          modifierId: e.extraId || e.id || '',
+          qty: 1,
+        }))
+        .filter((m) => Boolean(m.modifierId)),
+      options: toQuoteOptionPayload(item.options),
     }));
 
     const backendBody = { lines, latitude: lat, longitude: lng };
-    const currency = (body as any).currency;
-    const path = currency ? `/orders/quote?currency=${currency}` : '/orders/quote';
+    const currency = body.currency;
+    const path = currency ? `/orders/quote?currency=${encodeURIComponent(currency)}` : '/orders/quote';
 
     // Forward geo-IP headers if present
     const extraHeaders: Record<string, string> = {};
@@ -49,21 +69,27 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify(backendBody),
     }, extraHeaders);
 
-    const raw = await res.json();
+    const raw = await res.json().catch(() => ({}));
 
     if (!res.ok) {
+      const code = extractProblemCode(raw);
       return NextResponse.json(
-        { title: 'Quote Failed', detail: raw?.message || raw?.detail || raw?.title || 'Failed to calculate quote' },
+        {
+          title: raw?.title || 'Quote Failed',
+          detail: raw?.detail || raw?.message || raw?.title || 'Failed to calculate quote',
+          ...(code ? { code } : {}),
+        },
         { status: res.status }
       );
     }
 
     const quote = adaptQuote(raw);
     return NextResponse.json({ success: true, quote, quoteId: raw.quoteId });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[quote] error:', err);
+    const detail = err instanceof Error && err.message ? err.message : 'Failed to calculate quote';
     return NextResponse.json(
-      { title: 'Quote Calculation Failed', detail: err.message || 'Failed to calculate quote' },
+      { title: 'Quote Calculation Failed', detail },
       { status: 502 }
     );
   }

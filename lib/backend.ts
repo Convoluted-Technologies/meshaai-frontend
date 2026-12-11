@@ -70,6 +70,21 @@ export interface BackendPresetModifier {
   archived?: boolean;
 }
 
+export interface BackendPresetOption {
+  id: string;
+  name: string;
+  archived?: boolean;
+}
+
+export interface BackendPresetOptionGroup {
+  id: string;
+  name: string;
+  required?: boolean;
+  defaultOptionId?: string;
+  options?: BackendPresetOption[];
+  archived?: boolean;
+}
+
 export interface BackendPreset {
   id: string;
   name: string;
@@ -78,6 +93,7 @@ export interface BackendPreset {
   price?: BackendPriceDto;
   imageUrl?: string;
   modifiers?: BackendPresetModifier[];
+  optionGroups?: BackendPresetOptionGroup[];
   archived?: boolean;
   // basePrice used in admin preset schema
   basePrice?: number;
@@ -97,6 +113,13 @@ export interface BackendOrderItemModifier {
   subtotal: BackendPriceDto;
 }
 
+export interface BackendOrderItemOption {
+  groupId: string;
+  groupName: string;
+  optionId: string;
+  optionName: string;
+}
+
 export interface BackendOrderItem {
   presetId: string;
   presetName: string;
@@ -104,6 +127,7 @@ export interface BackendOrderItem {
   quantity: number;
   subtotal: BackendPriceDto;
   modifiers?: BackendOrderItemModifier[];
+  options?: BackendOrderItemOption[];
 }
 
 export interface BackendOrderResponse {
@@ -142,6 +166,7 @@ export interface BackendQuoteLineResponse {
     unitPrice: BackendPriceDto;
     subtotal: BackendPriceDto;
   }>;
+  options?: BackendOrderItemOption[];
 }
 
 export interface BackendQuoteResponse {
@@ -185,6 +210,21 @@ export function adaptCatalog(raw: BackendCatalogResponse): { presets: PresetMeal
           priceKobo: m.unitPrice?.amountMinor ?? 0,
           priceFormatted: m.unitPrice?.formatted ?? `₦${((m.unitPrice?.amountMinor ?? 0) / 100).toLocaleString()}`,
         })),
+      optionGroups: (p.optionGroups || [])
+        .filter((g) => !g.archived && Array.isArray(g.options) && g.options.length > 0)
+        .map((g) => {
+          const activeOptions = (g.options || [])
+            .filter((o) => !o.archived && o.id && o.name)
+            .map((o) => ({ id: o.id, name: o.name }));
+          return {
+            id: g.id,
+            name: g.name,
+            required: g.required ?? true,
+            defaultOptionId: g.defaultOptionId || activeOptions[0]?.id || '',
+            options: activeOptions,
+          };
+        })
+        .filter((g) => g.options.length > 0),
       createdAt: now,
       updatedAt: now,
     }));
@@ -213,6 +253,12 @@ export function adaptOrder(raw: BackendOrderResponse): Order {
         priceFormatted: m.subtotal?.formatted ?? m.unitPrice?.formatted,
         quantity: m.quantity,
       })),
+      options: (i.options || []).map((o) => ({
+        groupId: o.groupId,
+        groupName: o.groupName,
+        optionId: o.optionId,
+        optionName: o.optionName,
+      })),
       extrasTotalKobo,
       totalKobo: i.subtotal?.amountMinor ?? 0,
     };
@@ -221,6 +267,7 @@ export function adaptOrder(raw: BackendOrderResponse): Order {
   return {
     id: String(raw.id),
     code: raw.code,
+    customerName: raw.customerName,
     phone: raw.customerPhone,
     customerId: undefined,
     items,
@@ -259,6 +306,12 @@ export function adaptQuote(raw: BackendQuoteResponse): QuoteResponse & { quoteId
         extraId: m.modifierId,
         name: m.name,
         priceKobo: m.unitPrice?.amountMinor ?? 0,
+      })),
+      options: (l.options || []).map((o) => ({
+        groupId: o.groupId,
+        groupName: o.groupName,
+        optionId: o.optionId,
+        optionName: o.optionName,
       })),
       extrasTotalKobo: (l.modifiers || []).reduce(
         (s, m) => s + (m.subtotal?.amountMinor ?? 0),
