@@ -41,6 +41,21 @@ export interface PresetOptionGroup {
   options: PresetPrepOption[];
 }
 
+export interface AdminPrepOption {
+  id: string;
+  name: string;
+  archived: boolean;
+}
+
+export interface AdminOptionGroup {
+  id: string;
+  name: string;
+  required: boolean;
+  defaultOptionId: string | null;
+  archived: boolean;
+  options: AdminPrepOption[];
+}
+
 export interface SelectedPrepOption {
   groupId: string;
   groupName?: string;
@@ -62,6 +77,7 @@ export interface PresetMeal {
   components: string[];
   extras?: PresetExtra[];
   optionGroups?: PresetOptionGroup[];
+  optionGroupIds?: string[];
   priceKobo: number;
   priceFormatted?: string;   // e.g. "£3.50" — straight from backend, always correct currency
   currencyCode?: string;     // e.g. "GBP"
