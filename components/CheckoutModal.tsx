@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
@@ -55,7 +55,7 @@ interface SavedLocationItem {
 
 interface Props {
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess?: () => void;
 }
 
 type AuthTab = "guest" | "login";
@@ -92,11 +92,13 @@ function Field({
   );
 }
 
-export default function CheckoutModal({ onClose, onSuccess }: Props) {
+export default function CheckoutModal({ onClose }: Props) {
   const router = useRouter();
   const {
     cart,
     quote,
+    refreshQuote,
+    currency,
     formatPrice,
     lat,
     lng,
@@ -136,6 +138,45 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
 
   const [step, setStep] = useState<Step>("form");
   const [submitError, setSubmitError] = useState("");
+  const [pendingOrder, setPendingOrder] = useState<{
+    code: string;
+    phone: string;
+  } | null>(null);
+  const draftIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(
+    null,
+  );
+
+  // Hold a single Idempotency-Key across transient retries until cart, address, coords, currency, or quoteId change
+  const cartFingerprint = useMemo(() => {
+    return Object.entries(cart)
+      .filter(([, l]) => l.qty > 0)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, l]) => `${k}:${l.qty}`)
+      .join("|");
+  }, [cart]);
+
+  const draftFingerprint = useMemo(() => {
+    return `${cartFingerprint}::${lat}::${lng}::${address.trim()}::${quote?.quoteId || ""}::${currency}`;
+  }, [cartFingerprint, lat, lng, address, quote?.quoteId, currency]);
+
+  const lastCartFingerprintRef = useRef<string>(cartFingerprint);
+
+  useEffect(() => {
+    if (draftIdempotencyRef.current?.fingerprint !== draftFingerprint) {
+      const nextKey =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `idem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      draftIdempotencyRef.current = {
+        fingerprint: draftFingerprint,
+        key: nextKey,
+      };
+    }
+    if (lastCartFingerprintRef.current !== cartFingerprint) {
+      lastCartFingerprintRef.current = cartFingerprint;
+      queueMicrotask(() => setPendingOrder(null));
+    }
+  }, [draftFingerprint, cartFingerprint]);
 
   const isFormLocked = step === "submitting";
   const phoneDigits = phone.replace(/\D/g, "");
@@ -258,7 +299,51 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
     }
   }
 
+  /**
+   * Calls POST /api/payments/initialize for a created PENDING_PAYMENT order.
+   * Leaves cart intact on redirect so `/orders/[code]/status` handles `clearCart()`
+   * strictly after payment confirmation (preserving the cart on failures/expiry).
+   */
+  async function initiatePaymentForOrder(orderCode: string, customerPhone: string) {
+    setPendingOrder({ code: orderCode, phone: customerPhone });
+    setStep("submitting");
+    setSubmitError("");
+
+    try {
+      const payRes = await fetch("/api/payments/initialize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderCode }),
+      });
+      const payData = await payRes.json().catch(() => ({}));
+
+      if (payRes.ok && payData.checkoutUrl) {
+        window.location.href = payData.checkoutUrl;
+        return;
+      }
+
+      setSubmitError(
+        resolveErrorMessage(
+          payData,
+          `Order #${orderCode} was created, but payment could not be initialized. Please retry payment or track your order.`,
+        ),
+      );
+      setStep("form");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Network error";
+      setSubmitError(
+        `Order #${orderCode} was created, but payment setup failed (${msg}). Please retry payment or track your order.`,
+      );
+      setStep("form");
+    }
+  }
+
   async function handlePlaceOrder() {
+    if (pendingOrder) {
+      await initiatePaymentForOrder(pendingOrder.code, pendingOrder.phone);
+      return;
+    }
+
     if (!name.trim()) return setSubmitError("Please enter your full name.");
     if (!phone.trim()) return setSubmitError("Please enter your phone number.");
     if (!phoneLooksValid)
@@ -297,7 +382,19 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
       }));
 
     try {
-      const idempotencyKey = `idem_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const idempotencyKey =
+        draftIdempotencyRef.current?.fingerprint === draftFingerprint
+          ? draftIdempotencyRef.current.key
+          : typeof crypto !== "undefined" &&
+              typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `idem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
+      draftIdempotencyRef.current = {
+        fingerprint: draftFingerprint,
+        key: idempotencyKey,
+      };
+
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
         "Idempotency-Key": idempotencyKey,
@@ -315,11 +412,16 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
           items,
           location: { lat: resolvedLat, lng: resolvedLng, address, landmark },
           note,
+          currency,
+          ...(quote?.quoteId ? { quoteId: quote.quoteId } : {}),
         }),
       });
 
-      const orderData = await orderRes.json();
+      const orderData = await orderRes.json().catch(() => ({}));
       if (!orderRes.ok) {
+        if (orderData?.code === "QUOTE_EXPIRED" || orderData?.errorCode === "QUOTE_EXPIRED") {
+          refreshQuote();
+        }
         setSubmitError(
           resolveErrorMessage(orderData, "Failed to create order."),
         );
@@ -353,23 +455,10 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
         }).catch(() => {});
       }
 
-      const payRes = await fetch("/api/payments/initialize", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderCode: createdOrder.code }),
-      });
-      const payData = await payRes.json();
-
-      if (payRes.ok && payData.checkoutUrl) {
-        window.location.href = payData.checkoutUrl;
-      } else {
-        onSuccess();
-        router.push(
-          `/orders/track?code=${createdOrder.code}&phone=${encodeURIComponent(phone)}`,
-        );
-      }
-    } catch (err: any) {
-      setSubmitError("Network error: " + err.message);
+      await initiatePaymentForOrder(createdOrder.code, phone);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Unexpected error";
+      setSubmitError("Network error: " + msg);
       setStep("form");
     }
   }
@@ -773,21 +862,63 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
           )}
 
           {submitError && (
-            <div className="flex items-start gap-2 rounded-xl bg-red-50 p-3 text-xs font-medium text-[#e31b23] ring-1 ring-red-200">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              {submitError}
+            <div
+              role="alert"
+              className="space-y-2.5 rounded-xl bg-red-50 p-3 text-xs font-medium text-[#e31b23] ring-1 ring-red-200"
+            >
+              <div className="flex items-start gap-2">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{submitError}</span>
+              </div>
+              {pendingOrder && !isFormLocked && (
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void initiatePaymentForOrder(
+                        pendingOrder.code,
+                        pendingOrder.phone,
+                      )
+                    }
+                    className="rounded-lg bg-[#e31b23] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#c9151c]"
+                  >
+                    Retry Payment (#{pendingOrder.code})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      router.push(
+                        `/orders/track?code=${encodeURIComponent(pendingOrder.code)}&phone=${encodeURIComponent(pendingOrder.phone)}`,
+                      );
+                    }}
+                    className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-neutral-800 ring-1 ring-neutral-300 transition hover:bg-neutral-100"
+                  >
+                    Track &amp; Pay Later
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
           <button
             onClick={handlePlaceOrder}
-            disabled={isFormLocked || !canPay}
+            disabled={isFormLocked || (!pendingOrder && !canPay)}
             className="flex h-14 w-full items-center justify-between rounded-full bg-[#e31b23] px-6 text-sm font-bold text-white shadow-lg shadow-[#e31b23]/25 transition hover:bg-[#c9151c] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isFormLocked ? (
               <span className="flex w-full items-center justify-center gap-2">
-                <Loader2 className="h-5 w-5 animate-spin" /> Processing order…
+                <Loader2 className="h-5 w-5 animate-spin" />{" "}
+                {pendingOrder ? "Launching Flutterwave…" : "Processing order…"}
               </span>
+            ) : pendingOrder ? (
+              <>
+                <span className="flex items-center gap-2">
+                  <CreditCard className="h-4 w-4" /> Retry Payment (#
+                  {pendingOrder.code})
+                </span>
+                <span className="font-black tabular-nums">{totalLabel}</span>
+              </>
             ) : (
               <>
                 <span className="flex items-center gap-2">

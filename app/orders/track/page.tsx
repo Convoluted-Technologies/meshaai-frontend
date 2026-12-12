@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import { useCart } from "@/context/CartContext";
 import { resolveErrorMessage } from "@/lib/errorCodes";
+import { formatMinorCurrency } from "@/lib/currency";
 import { formatOrderStatus } from "@/lib/orderStatus";
 import { formatPrepOptionsLabel } from "@/lib/prepOptions";
 import type { OrderItemOption, OrderStatus } from "@/lib/types";
@@ -38,10 +39,12 @@ interface OrderTrackingData {
   id?: string;
   code: string;
   status: OrderStatus;
-  paymentStatus?: string;
+  paymentStatus?: string | null;
   deliveryMode?: string;
   scheduledFor?: string;
   totalKobo?: number;
+  currency?: string;
+  totalFormatted?: string;
   deliveryFeeKobo?: number;
   items?: TrackingItem[];
   location?: TrackingLocation;
@@ -182,6 +185,10 @@ function OrderTrackerContent() {
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [showCancelModal, setShowCancelModal] = useState(false);
 
+  // Payment initiation state (Pay Now / Retry Payment on PENDING_PAYMENT)
+  const [initiatingPayment, setInitiatingPayment] = useState(false);
+  const [paymentInitError, setPaymentInitError] = useState<string | null>(null);
+
   const fetchOrderStatus = useCallback(
     async (code: string, phone: string, isSilent = false) => {
       const normalizedCode = code.trim().toUpperCase();
@@ -250,13 +257,21 @@ function OrderTrackerContent() {
     };
   }, [initialCode, initialPhone, fetchOrderStatus]);
 
-  // Auto-polling every 15s while order is in a non-terminal state, bound to `trackedPhone`
+  // Auto-polling: 4s while PENDING_PAYMENT is verifying INIT/PENDING webhook settlement, 15s otherwise
   useEffect(() => {
     if (!order || TERMINAL_STATUSES.has(order.status) || !trackedPhone) return;
 
+    const isAwaitingPaymentConfirmation =
+      order.status === "PENDING_PAYMENT" &&
+      (order.paymentStatus === "INITIATED" ||
+        order.paymentStatus === "PENDING" ||
+        order.paymentStatus === "SUCCESSFUL");
+
+    const intervalMs = isAwaitingPaymentConfirmation ? 4_000 : 15_000;
+
     const timer = setInterval(() => {
       void fetchOrderStatus(order.code, trackedPhone, true);
-    }, 15_000);
+    }, intervalMs);
 
     return () => clearInterval(timer);
   }, [order, trackedPhone, fetchOrderStatus]);
@@ -284,6 +299,45 @@ function OrderTrackerContent() {
         nextCode
       )}&phone=${encodeURIComponent(nextPhone)}`
     );
+  }
+
+  async function handlePayNow() {
+    if (!order || initiatingPayment) return;
+    setInitiatingPayment(true);
+    setPaymentInitError(null);
+    try {
+      const res = await fetch("/api/payments/initialize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderCode: order.code }),
+      });
+      const data: unknown = await res.json().catch(() => ({}));
+      if (
+        res.ok &&
+        isRecord(data) &&
+        typeof data.checkoutUrl === "string" &&
+        data.checkoutUrl
+      ) {
+        window.location.href = data.checkoutUrl;
+        return;
+      }
+      const problem = isRecord(data) ? data : null;
+      setPaymentInitError(
+        resolveErrorMessage(
+          problem,
+          "Unable to launch Flutterwave checkout. Please try again."
+        )
+      );
+      if (trackedPhone) {
+        void fetchOrderStatus(order.code, trackedPhone, true);
+      }
+    } catch {
+      setPaymentInitError(
+        "Network error initializing payment. Please check your connection and retry."
+      );
+    } finally {
+      setInitiatingPayment(false);
+    }
   }
 
   function openCancelModal() {
@@ -419,6 +473,12 @@ function OrderTrackerContent() {
           </div>
         </form>
 
+        {initialCode && !initialPhone && !order && !error && (
+          <p className="text-xs text-slate-500 mt-3">
+            Enter the phone number used at checkout to view order details and complete payment.
+          </p>
+        )}
+
         {error && (
           <p className="text-xs text-[#e31b23] font-medium mt-3">⚠️ {error}</p>
         )}
@@ -454,29 +514,127 @@ function OrderTrackerContent() {
               </p>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               {typeof order.totalKobo === "number" && order.totalKobo > 0 && (
                 <div className="text-right">
                   <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">
                     Total Amount
                   </span>
                   <span className="text-xl font-black text-slate-900">
-                    {formatPrice(order.totalKobo)}
+                    {order.totalFormatted ||
+                      (order.currency
+                        ? formatMinorCurrency(order.totalKobo, order.currency)
+                        : formatPrice(order.totalKobo))}
                   </span>
                 </div>
+              )}
+
+              {order.status === "PENDING_PAYMENT" && (
+                <button
+                  type="button"
+                  onClick={() => void handlePayNow()}
+                  disabled={initiatingPayment || cancelling}
+                  className="px-4 py-2 bg-[#e31b23] hover:bg-[#c9151c] text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-md shadow-red-500/20 transition-all disabled:opacity-60"
+                >
+                  {initiatingPayment
+                    ? "Starting Payment…"
+                    : order.paymentStatus === "FAILED" ||
+                        order.paymentStatus === "ABANDONED" ||
+                        order.paymentStatus === "MISMATCH"
+                      ? "Retry Payment"
+                      : "Pay Now"}
+                </button>
               )}
 
               {isCancellable && (
                 <button
                   type="button"
                   onClick={openCancelModal}
-                  className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-[#e31b23] text-xs font-bold rounded-xl transition-all"
+                  disabled={initiatingPayment}
+                  className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-[#e31b23] text-xs font-bold rounded-xl transition-all disabled:opacity-60"
                 >
                   Cancel Order
                 </button>
               )}
             </div>
           </div>
+
+          {paymentInitError && (
+            <div
+              role="alert"
+              className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-3.5 text-xs font-semibold text-rose-800"
+            >
+              {paymentInitError}
+            </div>
+          )}
+
+          {/* Authoritative paymentStatus Callout while awaiting / retrying settlement */}
+          {order.status === "PENDING_PAYMENT" &&
+            (order.paymentStatus === "FAILED" ||
+              order.paymentStatus === "ABANDONED" ||
+              order.paymentStatus === "MISMATCH") && (
+              <div
+                role="alert"
+                className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div>
+                  <p className="text-xs font-black text-rose-950">
+                    {order.paymentStatus === "MISMATCH"
+                      ? "Payment Mismatch Detected"
+                      : order.paymentStatus === "ABANDONED"
+                        ? "Payment Window Closed"
+                        : "Payment Failed"}
+                  </p>
+                  <p className="text-xs text-rose-800 mt-0.5 leading-relaxed">
+                    {order.paymentStatus === "MISMATCH"
+                      ? "The amount or currency verified did not match your order total. Retry payment or contact support with your order code."
+                      : "Your previous payment attempt was not completed. Tap Retry Payment to finish checking out before this order expires."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handlePayNow()}
+                  disabled={initiatingPayment}
+                  className="shrink-0 px-4 py-2 bg-[#e31b23] hover:bg-[#c9151c] text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all disabled:opacity-60"
+                >
+                  {initiatingPayment ? "Launching…" : "Retry Payment"}
+                </button>
+              </div>
+            )}
+
+          {order.status === "PENDING_PAYMENT" &&
+            (order.paymentStatus === "INITIATED" ||
+              order.paymentStatus === "PENDING" ||
+              order.paymentStatus === "SUCCESSFUL") && (
+              <div
+                role="status"
+                className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div>
+                  <p className="text-xs font-black text-amber-950">
+                    {order.paymentStatus === "SUCCESSFUL"
+                      ? "Payment Confirmed — Syncing Kitchen Queue"
+                      : "Verifying Payment with Flutterwave…"}
+                  </p>
+                  <p className="text-xs text-amber-800 mt-0.5 leading-relaxed">
+                    {order.paymentStatus === "SUCCESSFUL"
+                      ? "Your payment has succeeded and your order will advance automatically in a few seconds."
+                      : "If you just completed payment, this page refreshes automatically every few seconds while webhook verification finishes."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    trackedPhone &&
+                    void fetchOrderStatus(order.code, trackedPhone)
+                  }
+                  disabled={loading}
+                  className="shrink-0 px-3.5 py-2 bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 text-xs font-bold rounded-xl transition-all disabled:opacity-60"
+                >
+                  {loading ? "Checking…" : "Refresh Status"}
+                </button>
+              </div>
+            )}
 
           {/* Stepper Progress or Dedicated Terminal Banner */}
           {!isAbortedTerminal ? (
@@ -656,7 +814,9 @@ function OrderTrackerContent() {
                           )}
                         </div>
                         <span className="text-xs font-mono font-bold text-slate-700 shrink-0">
-                          {formatPrice(lineTotal)}
+                          {order.currency
+                            ? formatMinorCurrency(lineTotal, order.currency)
+                            : formatPrice(lineTotal)}
                         </span>
                       </div>
                     );

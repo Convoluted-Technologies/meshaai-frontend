@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+  AdminRefundRecord,
   AdminSessionUser,
   FeedbackItem,
   FeedbackPageResponse,
@@ -11,7 +12,6 @@ import {
   OrderStatus,
   PresetMeal,
   PresetVersionHistory,
-  PaymentRecord,
 } from "@/lib/types";
 import {
   ADMIN_SESSION_STORAGE_KEY,
@@ -23,15 +23,22 @@ import {
   resetAdminSessionGuard,
   sanitizeAdminSessionUser,
 } from "@/lib/adminFetch";
+import { formatMinorCurrency } from "@/lib/currency";
 import { resolveErrorMessage } from "@/lib/errorCodes";
 import {
   ADMIN_TRANSITION_STATUSES,
   getOrderStatusBadgeClass,
+  isAdminRefundableOrderStatus,
 } from "@/lib/orderStatus";
 import { KitchensTab } from "@/components/admin/KitchensTab";
 import { DeliveryFeeRulesSection } from "@/components/admin/DeliveryFeeRulesSection";
 import { RidersSection } from "@/components/admin/RidersSection";
 import { FeedbackSection } from "@/components/admin/FeedbackSection";
+import { PaymentsSection } from "@/components/admin/PaymentsSection";
+import {
+  AdminRefundModal,
+  type AdminRefundModalTarget,
+} from "@/components/admin/AdminRefundModal";
 
 const FEEDBACK_LAST_SEEN_KEY = "Meeshaai_admin_feedback_last_seen_at";
 const FEEDBACK_EPOCH_ISO = "1970-01-01T00:00:00.000Z";
@@ -181,7 +188,6 @@ function AdminPageContent() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [presets, setPresets] = useState<PresetMeal[]>([]);
   const [versions, setVersions] = useState<PresetVersionHistory[]>([]);
-  const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [metrics, setMetrics] = useState<any>(null);
 
@@ -211,11 +217,11 @@ function AdminPageContent() {
   const [productSaving, setProductSaving] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
 
-  // ── Refund modal ──────────────────────────────────────────────────────────
-  const [refundTarget, setRefundTarget] = useState<string | null>(null);
-  const [refundAmount, setRefundAmount] = useState("");
-  const [refundReason, setRefundReason] = useState("Admin customer resolution");
-  const [refundLoading, setRefundLoading] = useState(false);
+  // ── Refunds & Payments Portal Sync ────────────────────────────────────────
+  const [refundModalTarget, setRefundModalTarget] =
+    useState<AdminRefundModalTarget | null>(null);
+  const [paymentsRefreshSignal, setPaymentsRefreshSignal] = useState(0);
+  const [refundNotice, setRefundNotice] = useState<string | null>(null);
 
   // ── Kitchens UI ───────────────────────────────────────────────────────────
   const [kitchens, setKitchens] = useState<Kitchen[]>([]);
@@ -325,12 +331,12 @@ function AdminPageContent() {
   function fetchAll() {
     fetchOrders();
     fetchCatalog();
-    fetchPayments();
     fetchCustomers();
     fetchDashboard();
     fetchKitchens();
     fetchOpsUsers();
     void fetchFeedbackSummary();
+    setPaymentsRefreshSignal((n) => n + 1);
   }
 
   /**
@@ -478,13 +484,6 @@ function AdminPageContent() {
     if (data.versions) setVersions(data.versions);
   }
 
-  async function fetchPayments() {
-    const res = await adminFetch("/api/admin/payments").catch(() => null);
-    if (!res) return;
-    const data = await res.json().catch(() => ({}));
-    if (data.payments) setPayments(data.payments);
-  }
-
   async function fetchCustomers() {
     const res = await adminFetch("/api/admin/customers").catch(() => null);
     if (!res) return;
@@ -549,32 +548,17 @@ function AdminPageContent() {
     }
   }
 
-  // ────────────────────────────────────────────────────────────────────────
-  // Refund
-  // ────────────────────────────────────────────────────────────────────────
-  async function handleRefund() {
-    if (!refundTarget) return;
-    setRefundLoading(true);
-    const res = await adminFetch(`/api/admin/payments/${refundTarget}/refund`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        amountKobo: refundAmount ? Number(refundAmount) : undefined,
-        reason: refundReason,
-      }),
-    });
-    const data = await res.json();
-    setRefundLoading(false);
-    if (res.ok) {
-      fetchOrders();
-      fetchPayments();
-      fetchDashboard();
-      setRefundTarget(null);
-      setRefundAmount("");
-      setRefundReason("Admin customer resolution");
-    } else {
-      alert(data.detail || "Refund failed");
-    }
+  function handleRefundSuccess(refund: AdminRefundRecord) {
+    setRefundModalTarget(null);
+    setRefundNotice(
+      `Refund #${refund.id} for order #${refund.orderCode} (${formatMinorCurrency(
+        refund.amount,
+        refund.currency
+      )} · ${refund.status}) recorded.`
+    );
+    fetchOrders();
+    fetchDashboard();
+    setPaymentsRefreshSignal((n) => n + 1);
   }
 
   // ────────────────────────────────────────────────────────────────────────
@@ -1044,6 +1028,35 @@ function AdminPageContent() {
             </div>
           )}
 
+        {refundNotice && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-100"
+          >
+            <span className="font-semibold">{refundNotice}</span>
+            <div className="flex items-center gap-2 shrink-0">
+              {activeTab !== "payments" && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab("payments")}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 font-bold text-emerald-100"
+                >
+                  Open Payments
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setRefundNotice(null)}
+                aria-label="Dismiss refund notice"
+                className="px-2 py-1 rounded-lg text-emerald-300 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* ══════════════════════════════════════════════════════════════════
             TAB: DASHBOARD
         ══════════════════════════════════════════════════════════════════ */}
@@ -1222,7 +1235,9 @@ function AdminPageContent() {
                           >
                             <td className="px-4 py-3 font-mono font-bold text-amber-400">#{o.code}</td>
                             <td className="px-4 py-3 text-slate-300 font-mono">{o.phone}</td>
-                            <td className="px-4 py-3 font-bold text-white">{formatNGN(o.totalKobo)}</td>
+                            <td className="px-4 py-3 font-bold text-white">
+                              {o.totalFormatted || formatMinorCurrency(o.totalKobo, o.currency)}
+                            </td>
                             <td className="px-4 py-3">
                               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusBadge(o.status)}`}>
                                 {o.status.replace(/_/g, " ")}
@@ -1277,7 +1292,13 @@ function AdminPageContent() {
                         {selectedOrder.note && (
                           <p className="text-amber-400 italic">💬 &quot;{selectedOrder.note}&quot;</p>
                         )}
-                        <p className="font-bold text-white mt-1">{formatNGN(selectedOrder.totalKobo)}</p>
+                        <p className="font-bold text-white mt-1">
+                          {selectedOrder.totalFormatted ||
+                            formatMinorCurrency(
+                              selectedOrder.totalKobo,
+                              selectedOrder.currency
+                            )}
+                        </p>
                       </div>
 
                       {/* Order Items & Preparation Options */}
@@ -1300,7 +1321,10 @@ function AdminPageContent() {
                                     {item.presetName}
                                   </p>
                                   <span className="font-mono font-bold text-slate-300 shrink-0">
-                                    {formatNGN(item.totalKobo || 0)}
+                                    {formatMinorCurrency(
+                                      item.totalKobo || 0,
+                                      selectedOrder.currency
+                                    )}
                                   </span>
                                 </div>
                                 {item.options && item.options.length > 0 && (
@@ -1374,13 +1398,30 @@ function AdminPageContent() {
                         </div>
                       </div>
 
-                      {/* Refund */}
-                      <button
-                        onClick={() => setRefundTarget(selectedOrder.id)}
-                        className="w-full py-2.5 text-xs font-bold rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/25 transition-colors"
-                      >
-                        💳 Trigger Refund
-                      </button>
+                      {/* Refund (CONFIRMED, PREPARING, or CANCELLED retry per RefundPolicy) */}
+                      <div className="space-y-1.5">
+                        <button
+                          type="button"
+                          disabled={!isAdminRefundableOrderStatus(selectedOrder.status)}
+                          onClick={() =>
+                            setRefundModalTarget({
+                              orderId: selectedOrder.id,
+                              orderCode: selectedOrder.code,
+                              currency: selectedOrder.currency || "NGN",
+                              totalMinor: selectedOrder.totalKobo,
+                              status: selectedOrder.status,
+                            })
+                          }
+                          className="w-full py-2.5 text-xs font-bold rounded-xl bg-red-500/10 hover:bg-red-500/20 disabled:opacity-40 disabled:cursor-not-allowed text-red-400 border border-red-500/25 transition-colors"
+                        >
+                          💳 Issue Refund
+                        </button>
+                        {!isAdminRefundableOrderStatus(selectedOrder.status) && (
+                          <p className="text-[10px] text-slate-500 leading-relaxed text-center">
+                            Admin refunds apply to CONFIRMED, PREPARING, or CANCELLED orders only.
+                          </p>
+                        )}
+                      </div>
                     </div>
                   </div>
                 ) : (
@@ -1584,66 +1625,13 @@ function AdminPageContent() {
             TAB: PAYMENTS
         ══════════════════════════════════════════════════════════════════ */}
         {activeTab === "payments" && (
-          <div className="space-y-6">
-            <div>
-              <h1 className="text-2xl font-black text-white">Payments</h1>
-              <p className="text-sm text-slate-400 mt-1">Flutterwave transaction records & refunds</p>
-            </div>
-
-            <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-800">
-                    <tr className="text-[10px] uppercase tracking-wider text-slate-500">
-                      <th className="px-4 py-3 font-semibold">Tx Ref</th>
-                      <th className="px-4 py-3 font-semibold">Order</th>
-                      <th className="px-4 py-3 font-semibold">Phone</th>
-                      <th className="px-4 py-3 font-semibold">Amount</th>
-                      <th className="px-4 py-3 font-semibold">Status</th>
-                      <th className="px-4 py-3 font-semibold">Date</th>
-                      <th className="px-4 py-3 font-semibold">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/60">
-                    {payments.length === 0 ? (
-                      <tr>
-                        <td colSpan={7} className="px-4 py-10 text-center text-slate-500 italic">
-                          No payment records found.
-                        </td>
-                      </tr>
-                    ) : (
-                      payments.map((p) => (
-                        <tr key={p.id} className="hover:bg-slate-800/40 transition-colors">
-                          <td className="px-4 py-3 font-mono text-slate-300 text-[11px]">{p.txRef}</td>
-                          <td className="px-4 py-3 font-mono font-bold text-amber-400">#{p.orderCode}</td>
-                          <td className="px-4 py-3 text-slate-300 font-mono">{p.customerPhone}</td>
-                          <td className="px-4 py-3 font-bold text-white">{formatNGN(p.amountKobo)}</td>
-                          <td className="px-4 py-3">
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusBadge(p.status)}`}>
-                              {p.status}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-slate-500 text-[10px]">
-                            {new Date(p.createdAt).toLocaleDateString()}
-                          </td>
-                          <td className="px-4 py-3">
-                            {p.status !== "REFUNDED" && (
-                              <button
-                                onClick={() => setRefundTarget(p.orderCode)}
-                                className="text-red-400 hover:text-red-300 font-semibold transition-colors"
-                              >
-                                Refund
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
+          <PaymentsSection
+            refreshSignal={paymentsRefreshSignal}
+            onOpenRefundModal={(target) => {
+              setRefundNotice(null);
+              setRefundModalTarget(target);
+            }}
+          />
         )}
 
         {/* ══════════════════════════════════════════════════════════════════
@@ -2358,68 +2346,11 @@ function AdminPageContent() {
       {/* ══════════════════════════════════════════════════════════════════
           REFUND MODAL
       ══════════════════════════════════════════════════════════════════ */}
-      {refundTarget && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-sm shadow-2xl space-y-5">
-            <div>
-              <h3 className="font-black text-white text-lg">Process Refund</h3>
-              <p className="text-xs text-slate-400 mt-1">
-                Order / Payment ref: <span className="font-mono text-amber-400">{refundTarget}</span>
-              </p>
-            </div>
-
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
-                  Amount in Kobo (blank = full refund)
-                </label>
-                <input
-                  type="number"
-                  placeholder="Leave empty for full refund"
-                  value={refundAmount}
-                  onChange={(e) => setRefundAmount(e.target.value)}
-                  className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-red-500 focus:ring-2 focus:ring-red-500/15 rounded-xl px-4 py-3 text-slate-100 font-mono outline-none transition-all"
-                />
-                {refundAmount && (
-                  <p className="text-[11px] text-slate-500">= {formatNGN(Number(refundAmount))}</p>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
-                  Reason
-                </label>
-                <input
-                  type="text"
-                  value={refundReason}
-                  onChange={(e) => setRefundReason(e.target.value)}
-                  className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-red-500 focus:ring-2 focus:ring-red-500/15 rounded-xl px-4 py-3 text-slate-100 outline-none transition-all"
-                />
-              </div>
-            </div>
-
-            <div className="flex gap-3">
-              <button
-                onClick={() => {
-                  setRefundTarget(null);
-                  setRefundAmount("");
-                  setRefundReason("Admin customer resolution");
-                }}
-                className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm rounded-xl border border-slate-700 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleRefund}
-                disabled={refundLoading}
-                className="flex-1 py-3 bg-red-500 hover:bg-red-400 disabled:opacity-60 text-white font-black text-sm rounded-xl shadow-lg shadow-red-500/25 transition-all"
-              >
-                {refundLoading ? "Processing…" : "Issue Refund"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <AdminRefundModal
+        target={refundModalTarget}
+        onClose={() => setRefundModalTarget(null)}
+        onSuccess={handleRefundSuccess}
+      />
     </div>
   );
 }

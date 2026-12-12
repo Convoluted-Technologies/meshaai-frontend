@@ -58,6 +58,18 @@ const ERROR_MESSAGES: Record<string, string> = {
   SESSION_EXPIRED:          'Your session has ended. Please log in again.',
   SESSION_REVOKED:          'Your session has ended. Please log in again.',
 
+  // Payments & Refunds
+  PAYMENT_LINK_MISSING:     'Unable to launch Flutterwave checkout right now. Your order was saved — please retry payment or track it below.',
+  PAYMENT_NOT_FOUND:        'Payment transaction not found.',
+  PAYMENT_MISMATCH:         'Payment amount or currency did not match the order total. Our team is reviewing it.',
+  PAYMENT_VERIFICATION_FAILED: 'Unable to verify transaction with payment gateway right now.',
+  REFUND_NOT_ALLOWED:       'Only CONFIRMED, PREPARING, or CANCELLED orders can be refunded by an administrator.',
+  ORDER_NOT_REFUNDABLE:     'This order status is not eligible for an administrative refund.',
+  INVALID_REFUND_AMOUNT:    'Invalid refund amount. Enter a positive amount within the refundable balance, or leave blank for a full refund.',
+  INVALID_PAYMENT_ID:       'Invalid payment transaction identifier.',
+  INVALID_ORDER_ID:         'Invalid order identifier.',
+  MISSING_IDEMPOTENCY_KEY:  'Missing idempotency key for refund request.',
+
   // Generic HTTP
   FEEDBACK_NOT_FOUND:       'Feedback entry not found.',
   UNAUTHORIZED:             'Authentication required to perform this action.',

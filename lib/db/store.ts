@@ -4,8 +4,6 @@ import {
   PresetMeal,
   PresetVersionHistory,
   Order,
-  PaymentRecord,
-  RefundRecord,
   CustomerUser,
   SystemSettings,
   AdminUser,
@@ -135,33 +133,6 @@ export function findOrderByCodeAndPhone(code: string, phone: string): Order | un
       o.code.toUpperCase() === code.toUpperCase() &&
       o.phone.replace(/[^0-9]/g, '') === cleanPhone
   );
-}
-
-// --- PAYMENTS & REFUNDS ---
-
-export function getPaymentsFromStore(): PaymentRecord[] {
-  return readJsonFile<PaymentRecord[]>('payments.json', []);
-}
-
-export function savePaymentToStore(payment: PaymentRecord): void {
-  const payments = getPaymentsFromStore();
-  const idx = payments.findIndex((p) => p.id === payment.id || p.txRef === payment.txRef);
-  if (idx >= 0) {
-    payments[idx] = payment;
-  } else {
-    payments.unshift(payment);
-  }
-  writeJsonFile('payments.json', payments);
-}
-
-export function getRefundsFromStore(): RefundRecord[] {
-  return readJsonFile<RefundRecord[]>('refunds.json', []);
-}
-
-export function saveRefundToStore(refund: RefundRecord): void {
-  const refunds = getRefundsFromStore();
-  refunds.unshift(refund);
-  writeJsonFile('refunds.json', refunds);
 }
 
 // --- CUSTOMERS & BLOCKED PHONES ---

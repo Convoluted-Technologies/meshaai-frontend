@@ -1,79 +1,122 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { backendFetch } from '@/lib/backend';
+import { createProblemResponse, type ProxyProblemPayload } from '@/lib/admin-proxy';
+
+async function parseUpstreamJson(res: Response): Promise<Record<string, unknown>> {
+  const text = await res.text().catch(() => '');
+  if (!text) return {};
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+    return {};
+  } catch {
+    return { detail: text };
+  }
+}
 
 /**
  * POST /api/payments/initialize
- * Contract section 2.9: Payment Checkout Session Initiation.
- *
- * Delegates entirely to the backend: POST /api/v1/orders/{code}/pay
- * The backend contacts Flutterwave, registers the attempt, and returns
- * { checkoutUrl, reference, gateway }.
- *
- * If FLW_SECRET_KEY is absent (local dev) the backend itself will either
- * fall back to a sandbox URL or we redirect to the mock checkout page.
+ * Proxies to POST /api/v1/orders/{code}/pay (`OrderPayResponse`).
+ * Returns `{ checkoutUrl, reference, gateway }`, never falling back to local mock routes.
  */
 export async function POST(req: NextRequest) {
-  try {
-    const body = await req.json();
-    const { orderCode, orderId } = body;
-    const code = (orderCode || orderId || '').toString().toUpperCase();
+  const instance = req.nextUrl.pathname;
 
-    if (!code) {
-      return NextResponse.json(
-        { title: 'Missing Order Identifier', detail: 'orderCode is required to initialize payment.' },
-        { status: 400 }
+  try {
+    let body: Record<string, unknown>;
+    try {
+      const parsed: unknown = await req.json();
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return createProblemResponse(
+          undefined,
+          400,
+          'Invalid Request',
+          'Request body must be a JSON object containing orderCode.',
+          instance
+        );
+      }
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return createProblemResponse(
+        undefined,
+        400,
+        'Invalid JSON',
+        'Payment initiation request must be valid JSON.',
+        instance
       );
     }
 
-    // Delegate to backend: POST /api/v1/orders/{code}/pay
+    const rawCode = body.orderCode ?? body.orderId ?? '';
+    const code = String(rawCode).trim().toUpperCase();
+
+    if (!code) {
+      return createProblemResponse(
+        undefined,
+        400,
+        'Missing Order Identifier',
+        'orderCode is required to initialize payment.',
+        instance
+      );
+    }
+
     const res = await backendFetch(`/orders/${encodeURIComponent(code)}/pay`, {
       method: 'POST',
     });
 
-    const data = await res.json();
+    const data = await parseUpstreamJson(res);
 
     if (!res.ok) {
-      // Map backend error codes to frontend-friendly messages (contract section 7.4)
-      const errorCode = data.code || data.errorCode || '';
-      let detail = data.detail || data.message || 'Unable to initialize payment.';
-      if (errorCode === 'ORDER_NOT_PAYABLE') {
-        detail = 'Payment cannot be initiated. This order is already paid or cancelled.';
-      } else if (errorCode === 'ORDER_NOT_FOUND') {
-        detail = `Order ${code} not found.`;
-      }
-      return NextResponse.json(
-        { title: 'Payment Initialization Failed', detail, code: errorCode },
-        { status: res.status }
+      return createProblemResponse(
+        data as ProxyProblemPayload,
+        res.status,
+        'Payment Initialization Failed',
+        'Unable to initialize payment.',
+        instance
       );
     }
 
-    // Contract response: { checkoutUrl, reference, gateway }
-    const checkoutUrl: string = data.checkoutUrl || data.link || '';
+    const checkoutUrl =
+      typeof data.checkoutUrl === 'string' && data.checkoutUrl.trim()
+        ? data.checkoutUrl.trim()
+        : typeof data.link === 'string' && data.link.trim()
+          ? data.link.trim()
+          : '';
 
-    // If the backend returned no checkout URL (e.g. no gateway configured in dev),
-    // fall back to the local mock checkout page so the flow stays intact.
     if (!checkoutUrl) {
-      const hostOrigin = req.headers.get('origin') || 'http://localhost:3000';
-      const mockUrl = `${hostOrigin}/checkout/mock?tx_ref=${encodeURIComponent(data.reference || `MSH-${code}`)}&code=${code}`;
-      return NextResponse.json({
-        success: true,
-        checkoutUrl: mockUrl,
-        reference: data.reference || '',
-        gateway: data.gateway || 'mock',
-      });
+      return createProblemResponse(
+        { code: 'PAYMENT_LINK_MISSING' },
+        502,
+        'Payment Link Missing',
+        'Payment gateway did not return a checkout link. Please retry shortly.',
+        instance
+      );
     }
 
-    return NextResponse.json({
-      success: true,
-      checkoutUrl,
-      reference: data.reference || '',
-      gateway: data.gateway || 'flutterwave',
-    });
-  } catch (err: any) {
-    console.error('[payments/initialize] error:', err);
     return NextResponse.json(
-      { title: 'Payment Initialization Failed', detail: err.message || 'Unable to initialize checkout' },
-      { status: 502 }
+      {
+        success: true,
+        checkoutUrl,
+        reference: typeof data.reference === 'string' ? data.reference : '',
+        gateway: typeof data.gateway === 'string' ? data.gateway : 'flutterwave',
+      },
+      {
+        status: 200,
+        headers: {
+          'Cache-Control': 'no-store',
+        },
+      }
+    );
+  } catch (err: unknown) {
+    console.error('[payments/initialize] error:', err);
+    const detail = err instanceof Error && err.message ? err.message : 'Unable to initialize checkout';
+    return createProblemResponse(
+      undefined,
+      502,
+      'Payment Initialization Failed',
+      detail,
+      instance
     );
   }
 }

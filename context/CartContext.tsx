@@ -8,7 +8,6 @@ import {
   getDefaultPrepOptions,
   toQuoteOptionPayload,
 } from '@/lib/prepOptions';
-import { useRouter } from 'next/navigation';
 
 export interface CartLineItem {
   presetId: string;
@@ -60,6 +59,7 @@ interface CartContextType {
   clearCart: () => void;
   quote: QuoteResponse | null;
   quoteError: string;
+  refreshQuote: () => void;
   lat: number;
   lng: number;
   address: string;
@@ -76,8 +76,6 @@ interface CartContextType {
   locationStatus: LocationStatus;
   requestLocation: () => void;
   fetchCatalog: (currencyOverride?: string) => void;
-  handleCreateOrderAndPay: () => Promise<void>;
-  isSubmitting: boolean;
   formatNGN: (kobo: number) => string;
   /** Returns the backend-formatted price string (e.g. "£3.50") for a preset by id,
    *  or falls back to kobo-based formatting if preset not found. */
@@ -89,9 +87,6 @@ interface CartContextType {
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
-
-const DEFAULT_LAT = 9.0765;
-const DEFAULT_LNG = 7.3986;
 
 const STORAGE_CART_KEY = 'meeshaai_cart_v3';
 const LEGACY_STORAGE_CART_KEY_V2 = 'meeshaai_cart_v2';
@@ -163,7 +158,6 @@ function migrateV2CartToV3(raw: unknown): Record<string, CartLineItem> {
 }
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
   const [presets, setPresets] = useState<PresetMeal[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
 
@@ -191,9 +185,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const [quote, setQuote] = useState<QuoteResponse | null>(null);
   const [quoteError, setQuoteError] = useState<string>('');
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const latestQuoteId = React.useRef<string | null>(null);
+  const [quoteRevision, setQuoteRevision] = useState<number>(0);
   const [backendWakingUp, setBackendWakingUp] = useState<boolean>(false);
+
+  const refreshQuote = useCallback(() => {
+    setQuoteRevision((prev) => prev + 1);
+  }, []);
 
   // ── Load cached cart (with v2 → v3 migration), location, and currency on mount ──
   useEffect(() => {
@@ -510,7 +507,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   // ── Debounced quote ───────────────────────────────────────────────────────
   useEffect(() => {
-    latestQuoteId.current = null;
     const items = Object.values(cart)
       .filter((l) => l.qty > 0)
       .map((l) => ({
@@ -536,7 +532,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.quote) {
           setQuote(data.quote);
-          if (data.quoteId) latestQuoteId.current = data.quoteId;
+          if (data.quote.mode === 'NOW' || data.quote.mode === 'PRE_ORDER') {
+            setFulfillmentMode(data.quote.mode);
+          }
+          if (data.quote.scheduledFor?.local) {
+            setScheduledTime(data.quote.scheduledFor.local);
+          }
           setLocationStatus((s) => s === 'out_of_zone' ? 'granted' : s);
         } else {
           setQuote(null);
@@ -560,62 +561,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }, 400);
 
     return () => clearTimeout(timer);
-  }, [cart, lat, lng, currency]);
-
-  async function handleCreateOrderAndPay() {
-    const items = Object.values(cart)
-      .filter((l) => l.qty > 0)
-      .map((l) => ({
-        presetId: l.presetId,
-        qty: l.qty,
-        extras: l.extras,
-        options: toQuoteOptionPayload(l.options),
-      }));
-
-    if (items.length === 0) return;
-
-    const resolvedLat = lat || DEFAULT_LAT;
-    const resolvedLng = lng || DEFAULT_LNG;
-
-    setIsSubmitting(true);
-    try {
-      const idempotencyKey = `idem_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-      const orderRes = await fetch('/api/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
-        body: JSON.stringify({
-          phone,
-          items,
-          location: { lat: resolvedLat, lng: resolvedLng, address, landmark },
-          note,
-          ...(latestQuoteId.current ? { quoteId: latestQuoteId.current } : {}),
-        }),
-      });
-      const orderData = await orderRes.json().catch(() => ({}));
-      if (!orderRes.ok) {
-        alert(resolveErrorMessage(orderData, 'Failed to create order'));
-        setIsSubmitting(false);
-        return;
-      }
-      const createdOrder = orderData.order;
-      const payRes = await fetch('/api/payments/initialize', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderCode: createdOrder.code }),
-      });
-      const payData = await payRes.json();
-      if (payRes.ok && payData.checkoutUrl) {
-        window.location.href = payData.checkoutUrl;
-      } else {
-        router.push(`/profile`);
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Unexpected error';
-      alert('Error: ' + msg);
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
+  }, [cart, lat, lng, currency, quoteRevision]);
 
   // ── Multi-currency price formatting ───────────────────────────────────────
   const formatNGN = useCallback((kobo: number) => `₦${(kobo / 100).toLocaleString()}`, []);
@@ -645,12 +591,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       presets, loadingCatalog, backendWakingUp,
       cart, totalCartCount, getPresetCartQty, isCartOpen, setIsCartOpen,
       addToCart, updateQuantity, removeFromCart, clearCart,
-      quote, quoteError,
+      quote, quoteError, refreshQuote,
       lat, lng, address, landmark, phone, note,
       setAddress, setLandmark, setPhone, setNote, setLat, setLng,
       setManualLocation,
       locationStatus, requestLocation,
-      fetchCatalog, handleCreateOrderAndPay, isSubmitting,
+      fetchCatalog,
       formatNGN, formatPrice,
       currency, setCurrency,
       fulfillmentMode, scheduledTime,
