@@ -2,7 +2,9 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { AlertCircle } from "lucide-react";
 import {
+  AdminOptionGroup,
   AdminRefundRecord,
   AdminSessionUser,
   FeedbackItem,
@@ -35,6 +37,11 @@ import { DeliveryFeeRulesSection } from "@/components/admin/DeliveryFeeRulesSect
 import { RidersSection } from "@/components/admin/RidersSection";
 import { FeedbackSection } from "@/components/admin/FeedbackSection";
 import { PaymentsSection } from "@/components/admin/PaymentsSection";
+import {
+  DRAFT_GROUP_ID_PREFIX,
+  ProductOptionGroupsSection,
+  validateSelectedOptionGroups,
+} from "@/components/admin/ProductOptionGroupsSection";
 import {
   AdminRefundModal,
   type AdminRefundModalTarget,
@@ -83,6 +90,50 @@ function getNewestFeedbackIso(items: FeedbackItem[]): string | null {
 
 // ─── Status colour helper (shared with /ops) ─────────────────────────────────
 const statusBadge = getOrderStatusBadgeClass;
+
+function cloneAdminOptionGroups(groups: AdminOptionGroup[]): AdminOptionGroup[] {
+  return groups.map((group) => ({
+    ...group,
+    options: (group.options || []).map((opt) => ({ ...opt })),
+  }));
+}
+
+function formatProductSaveError(
+  data: Record<string, unknown>,
+  fallback: string
+): string {
+  const detail =
+    typeof data.detail === "string" && data.detail.trim()
+      ? data.detail.trim()
+      : fallback;
+
+  const violations = Array.isArray(data.violations) ? data.violations : [];
+  if (violations.length === 0) {
+    return detail;
+  }
+
+  const lines = violations.map((raw) => {
+    if (typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
+      const v = raw as Record<string, unknown>;
+      const field =
+        typeof v.field === "string"
+          ? v.field
+          : typeof v.pointer === "string"
+            ? v.pointer
+            : "field";
+      const msg =
+        typeof v.message === "string"
+          ? v.message
+          : typeof v.defaultMessage === "string"
+            ? v.defaultMessage
+            : JSON.stringify(v);
+      return `• ${field}: ${msg}`;
+    }
+    return `• ${String(raw)}`;
+  });
+
+  return `${detail}\n\nField errors:\n${lines.join("\n")}`;
+}
 
 // ─── Tiny Stat Card ──────────────────────────────────────────────────────────
 function StatCard({
@@ -187,6 +238,7 @@ function AdminPageContent() {
   // ── Data ──────────────────────────────────────────────────────────────────
   const [orders, setOrders] = useState<Order[]>([]);
   const [presets, setPresets] = useState<PresetMeal[]>([]);
+  const [optionGroups, setOptionGroups] = useState<AdminOptionGroup[]>([]);
   const [versions, setVersions] = useState<PresetVersionHistory[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [metrics, setMetrics] = useState<any>(null);
@@ -212,6 +264,8 @@ function AdminPageContent() {
     "closed" | "create" | "edit"
   >("closed");
   const [editingPreset, setEditingPreset] = useState<Partial<PresetMeal>>({});
+  const [draftOptionGroups, setDraftOptionGroups] = useState<AdminOptionGroup[]>([]);
+  const [productError, setProductError] = useState<string | null>(null);
   const [componentsRaw, setComponentsRaw] = useState(""); // raw string while typing
   const [productSearch, setProductSearch] = useState("");
   const [productSaving, setProductSaving] = useState(false);
@@ -480,8 +534,9 @@ function AdminPageContent() {
     const res = await adminFetch("/api/admin/catalog").catch(() => null);
     if (!res) return;
     const data = await res.json().catch(() => ({}));
-    if (data.presets) setPresets(data.presets);
-    if (data.versions) setVersions(data.versions);
+    if (Array.isArray(data.presets)) setPresets(data.presets);
+    if (Array.isArray(data.optionGroups)) setOptionGroups(data.optionGroups);
+    if (Array.isArray(data.versions)) setVersions(data.versions);
   }
 
   async function fetchCustomers() {
@@ -564,6 +619,12 @@ function AdminPageContent() {
   // ────────────────────────────────────────────────────────────────────────
   // Product (Catalog) CRUD
   // ────────────────────────────────────────────────────────────────────────
+  function closeProductDrawer() {
+    if (productSaving) return;
+    setProductError(null);
+    setProductDrawer("closed");
+  }
+
   function openCreateProduct() {
     setEditingPreset({
       name: "",
@@ -573,49 +634,162 @@ function AdminPageContent() {
       imageUrl: "",
       isAvailable: true,
       extras: [],
+      optionGroupIds: [],
     });
     setComponentsRaw("");
+    setDraftOptionGroups(cloneAdminOptionGroups(optionGroups));
+    setProductError(null);
     setProductDrawer("create");
   }
 
   function openEditProduct(preset: PresetMeal) {
-    setEditingPreset({ ...preset });
+    setEditingPreset({
+      ...preset,
+      extras: (preset.extras || []).map((ex) => ({ ...ex })),
+      optionGroupIds: [...(preset.optionGroupIds || [])],
+    });
     setComponentsRaw(preset.components?.join(", ") || "");
+    setDraftOptionGroups(cloneAdminOptionGroups(optionGroups));
+    setProductError(null);
     setProductDrawer("edit");
   }
 
   async function handleSaveProduct(e: React.FormEvent) {
     e.preventDefault();
+    if (productSaving) return;
+    setProductError(null);
+
     if (!editingPreset.name?.trim()) {
-      alert("Product name is required.");
+      setProductError("Product name is required.");
       return;
     }
+
+    const selectedGroupIds = Array.isArray(editingPreset.optionGroupIds)
+      ? editingPreset.optionGroupIds
+      : [];
+    const groupValidationError = validateSelectedOptionGroups(
+      draftOptionGroups,
+      selectedGroupIds
+    );
+    if (groupValidationError) {
+      setProductError(groupValidationError);
+      return;
+    }
+
+    // Only submit non-archived groups that remain ticked for this product;
+    // any edits to unticked groups are ignored cleanly on save.
+    const selectedSet = new Set(selectedGroupIds);
+    const activeGroupIdsSet = new Set(draftOptionGroups.map((g) => g.id));
+    const cleanOptionGroupIds = selectedGroupIds.filter(
+      (id) => !id.startsWith(DRAFT_GROUP_ID_PREFIX) || activeGroupIdsSet.has(id)
+    );
+    const optionGroupsToSave = draftOptionGroups
+      .filter((group) => selectedSet.has(group.id) && !group.archived)
+      .map((group) => ({
+        ...group,
+        name: group.name.trim(),
+        options: group.options.map((opt) => ({
+          ...opt,
+          name: opt.name.trim(),
+        })),
+      }));
+
     // Flush the raw components string in case the field was never blurred
-    const finalComponents = componentsRaw.split(",").map((s) => s.trim()).filter(Boolean);
-    const presetToSave = { ...editingPreset, components: finalComponents };
+    const finalComponents = componentsRaw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const presetToSave = {
+      ...editingPreset,
+      components: finalComponents,
+      optionGroupIds: cleanOptionGroupIds,
+      optionGroups: optionGroupsToSave,
+    };
+
     setProductSaving(true);
     const isEdit = productDrawer === "edit" && !!editingPreset.id;
-    const res = await adminFetch("/api/admin/catalog", {
-      method: isEdit ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(isEdit
-        ? { type: "preset", id: editingPreset.id, ...presetToSave }
-        : { type: "preset", ...presetToSave }
-      ),
-    });
-    const data = await res.json();
-    setProductSaving(false);
-    if (res.ok) {
-      fetchCatalog();
-      setProductDrawer("closed");
-    } else {
-      console.error('[handleSaveProduct] full error response:', JSON.stringify(data, null, 2));
-      const violationText = Array.isArray(data.violations)
-        ? '\n\nField errors:\n' + data.violations.map((v: any) =>
-            `• ${v?.field || v?.pointer || 'unknown'}: ${v?.message || v?.defaultMessage || JSON.stringify(v)}`
-          ).join('\n')
-        : '';
-      alert((data.detail || (isEdit ? "Failed to update product" : "Failed to create product")) + violationText);
+    try {
+      const res = await adminFetch("/api/admin/catalog", {
+        method: isEdit ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          isEdit
+            ? { type: "preset", id: editingPreset.id, ...presetToSave }
+            : { type: "preset", ...presetToSave }
+        ),
+      });
+      const data: unknown = await res.json().catch(() => ({}));
+      const payload =
+        typeof data === "object" && data !== null && !Array.isArray(data)
+          ? (data as Record<string, unknown>)
+          : {};
+
+      if (res.ok) {
+        await fetchCatalog();
+        setProductError(null);
+        setProductDrawer("closed");
+        return;
+      }
+
+      // If option groups were created/updated before the preset save failed,
+      // sync persisted IDs into draft & catalog state so retrying Save never re-POSTs new groups.
+      const savedGroupsRaw = Array.isArray(payload.savedOptionGroups)
+        ? (payload.savedOptionGroups as AdminOptionGroup[])
+        : [];
+      const idMappingRaw =
+        typeof payload.idMapping === "object" &&
+        payload.idMapping !== null &&
+        !Array.isArray(payload.idMapping)
+          ? (payload.idMapping as Record<string, string>)
+          : null;
+
+      if (savedGroupsRaw.length > 0 && idMappingRaw) {
+        const savedById = new Map<string, AdminOptionGroup>();
+        for (const sg of savedGroupsRaw) {
+          savedById.set(sg.id, sg);
+        }
+
+        setOptionGroups((prev) => {
+          const next = prev.map((group) => {
+            const persisted = savedById.get(group.id);
+            return persisted ? cloneAdminOptionGroups([persisted])[0] : group;
+          });
+          const knownIds = new Set(next.map((g) => g.id));
+          for (const sg of savedGroupsRaw) {
+            if (!knownIds.has(sg.id)) {
+              next.push(cloneAdminOptionGroups([sg])[0]);
+            }
+          }
+          return next;
+        });
+
+        setDraftOptionGroups((prev) =>
+          prev.map((group) => {
+            const persistedId = idMappingRaw[group.id] ?? group.id;
+            const persisted = savedById.get(persistedId);
+            return persisted ? cloneAdminOptionGroups([persisted])[0] : group;
+          })
+        );
+        setEditingPreset((prev) => ({
+          ...prev,
+          optionGroupIds: (prev.optionGroupIds || []).map(
+            (gid) => idMappingRaw[gid] ?? gid
+          ),
+        }));
+        void fetchCatalog();
+      }
+
+      console.error("[handleSaveProduct] full error response:", JSON.stringify(payload, null, 2));
+      setProductError(
+        formatProductSaveError(
+          payload,
+          isEdit ? "Failed to update product" : "Failed to create product"
+        )
+      );
+    } catch {
+      setProductError("Network error while saving product. Please try again.");
+    } finally {
+      setProductSaving(false);
     }
   }
 
@@ -1552,10 +1726,20 @@ function AdminPageContent() {
                         </div>
                       )}
 
-                      {/* Extras count */}
-                      {preset.extras && preset.extras.length > 0 && (
+                      {/* Extras & preparation option groups count */}
+                      {((preset.extras && preset.extras.length > 0) ||
+                        (preset.optionGroupIds && preset.optionGroupIds.length > 0)) && (
                         <p className="text-[11px] text-slate-500">
-                          {preset.extras.length} extra{preset.extras.length !== 1 ? "s" : ""} available
+                          {[
+                            preset.extras && preset.extras.length > 0
+                              ? `${preset.extras.length} extra${preset.extras.length !== 1 ? "s" : ""}`
+                              : null,
+                            preset.optionGroupIds && preset.optionGroupIds.length > 0
+                              ? `${preset.optionGroupIds.length} prep group${preset.optionGroupIds.length !== 1 ? "s" : ""}`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
                         </p>
                       )}
                     </div>
@@ -1845,7 +2029,7 @@ function AdminPageContent() {
           {/* Backdrop */}
           <div
             className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm"
-            onClick={() => setProductDrawer("closed")}
+            onClick={closeProductDrawer}
           />
           {/* Drawer */}
           <div className="fixed inset-y-0 right-0 z-50 w-full max-w-lg bg-slate-900 border-l border-slate-800 shadow-2xl flex flex-col">
@@ -1862,15 +2046,17 @@ function AdminPageContent() {
                 </p>
               </div>
               <button
-                onClick={() => setProductDrawer("closed")}
-                className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 flex items-center justify-center text-sm transition-colors"
+                type="button"
+                disabled={productSaving}
+                onClick={closeProductDrawer}
+                className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-slate-400 flex items-center justify-center text-sm transition-colors"
               >
                 ✕
               </button>
             </div>
 
             {/* Drawer form */}
-            <form onSubmit={handleSaveProduct} className="flex-1 overflow-y-auto">
+            <form onSubmit={handleSaveProduct} noValidate className="flex-1 overflow-y-auto">
               <div className="p-6 space-y-5">
                 {/* Name */}
                 <div className="space-y-1.5">
@@ -1968,7 +2154,8 @@ function AdminPageContent() {
                         const file = e.target.files?.[0];
                         if (!file) return;
                         if (file.size > 5 * 1024 * 1024) {
-                          alert("Image must be under 5 MB.");
+                          setProductError("Image must be under 5 MB.");
+                          e.target.value = "";
                           return;
                         }
                         const reader = new FileReader();
@@ -2129,28 +2316,54 @@ function AdminPageContent() {
                     </div>
                   )}
                 </div>
+
+                {/* Preparation Options */}
+                <ProductOptionGroupsSection
+                  draftGroups={draftOptionGroups}
+                  selectedGroupIds={editingPreset.optionGroupIds || []}
+                  presets={presets}
+                  onChangeDraftGroups={setDraftOptionGroups}
+                  onChangeSelectedGroupIds={(nextIds) =>
+                    setEditingPreset((prev) => ({ ...prev, optionGroupIds: nextIds }))
+                  }
+                />
               </div>
 
               {/* Drawer footer */}
-              <div className="sticky bottom-0 bg-slate-900 border-t border-slate-800 px-6 py-4 flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setProductDrawer("closed")}
-                  className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm rounded-xl border border-slate-700 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={productSaving}
-                  className="flex-1 py-3 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-black text-sm rounded-xl shadow-lg shadow-amber-500/25 transition-all"
-                >
-                  {productSaving
-                    ? "Saving…"
-                    : productDrawer === "create"
-                    ? "Add Product"
-                    : "Save Changes"}
-                </button>
+              <div className="sticky bottom-0 bg-slate-900 border-t border-slate-800 px-6 py-4 space-y-3">
+                {productError && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-3 rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-xs text-red-300 whitespace-pre-line"
+                  >
+                    <AlertCircle
+                      className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <span className="leading-relaxed">{productError}</span>
+                  </div>
+                )}
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    disabled={productSaving}
+                    onClick={closeProductDrawer}
+                    className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-slate-200 font-bold text-sm rounded-xl border border-slate-700 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={productSaving}
+                    className="flex-1 py-3 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-black text-sm rounded-xl shadow-lg shadow-amber-500/25 transition-all"
+                  >
+                    {productSaving
+                      ? "Saving…"
+                      : productDrawer === "create"
+                      ? "Add Product"
+                      : "Save Changes"}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
