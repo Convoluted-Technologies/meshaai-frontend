@@ -171,13 +171,18 @@ export interface BackendQuoteLineResponse {
 
 export interface BackendQuoteResponse {
   quoteId: string;
+  kitchenId?: number;
+  kitchenName?: string;
+  currency?: string;
   lines: BackendQuoteLineResponse[];
   subtotal: BackendPriceDto;
   deliveryFee: BackendPriceDto;
   total: BackendPriceDto;
-  deliveryDistanceKm?: number;
-  isWithinZone?: boolean;
-  zoneMessage?: string;
+  mode?: 'NOW' | 'PRE_ORDER' | string;
+  scheduledFor?: {
+    utc?: string;
+    local?: string;
+  };
   expiresAt?: string;
 }
 
@@ -274,6 +279,8 @@ export function adaptOrder(raw: BackendOrderResponse): Order {
     subtotalKobo: raw.subtotal?.amountMinor ?? 0,
     deliveryFeeKobo: raw.deliveryFee?.amountMinor ?? 0,
     totalKobo: raw.total?.amountMinor ?? 0,
+    currency: raw.total?.currency,
+    totalFormatted: raw.total?.formatted,
     location: {
       lat: raw.latitude ?? 0,
       lng: raw.longitude ?? 0,
@@ -281,7 +288,7 @@ export function adaptOrder(raw: BackendOrderResponse): Order {
       landmark: raw.deliveryLandmark ?? '',
     },
     note: raw.customerNote,
-    status: raw.status as any,
+    status: raw.status as Order['status'],
     deliveryMode: raw.deliveryMode,
     scheduledFor: raw.scheduledFor,
     paymentTxRef: `TX_${raw.code}`,
@@ -297,6 +304,12 @@ export function adaptOrder(raw: BackendOrderResponse): Order {
 export function adaptQuote(raw: BackendQuoteResponse): QuoteResponse & { quoteId: string } {
   return {
     quoteId: raw.quoteId,
+    kitchenId: raw.kitchenId,
+    kitchenName: raw.kitchenName,
+    currency: raw.currency ?? raw.total?.currency,
+    mode: raw.mode,
+    scheduledFor: raw.scheduledFor,
+    expiresAt: raw.expiresAt,
     items: (raw.lines || []).map((l) => ({
       presetId: l.presetId,
       presetName: l.name,
@@ -306,6 +319,8 @@ export function adaptQuote(raw: BackendQuoteResponse): QuoteResponse & { quoteId
         extraId: m.modifierId,
         name: m.name,
         priceKobo: m.unitPrice?.amountMinor ?? 0,
+        priceFormatted: m.unitPrice?.formatted,
+        quantity: m.qty,
       })),
       options: (l.options || []).map((o) => ({
         groupId: o.groupId,
@@ -326,9 +341,6 @@ export function adaptQuote(raw: BackendQuoteResponse): QuoteResponse & { quoteId
     subtotalFormatted: raw.subtotal?.formatted,
     deliveryFeeFormatted: raw.deliveryFee?.formatted,
     grandTotalFormatted: raw.total?.formatted,
-    currency: raw.total?.currency,
-    deliveryDistanceKm: raw.deliveryDistanceKm,
-    isWithinZone: raw.isWithinZone ?? true,
-    zoneMessage: raw.zoneMessage,
+    isWithinZone: true,
   };
 }

@@ -70,13 +70,33 @@ const STATUS_BADGE_MAP: Record<string, string> = {
   CANCELLED: 'bg-red-500/15 text-red-400 border-red-500/30',
   EXPIRED: 'bg-slate-600/20 text-slate-400 border-slate-600/40',
   REFUNDED: 'bg-red-500/15 text-red-400 border-red-500/30',
-  // PaymentRecord statuses (used in `/mshsuper` Payments tab)
+  // Payment & Refund statuses (used in `/mshsuper` Payments tab and order tracking)
   INITIATED: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+  PENDING: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
   SUCCESSFUL: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+  COMPLETED: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
   FAILED: 'bg-red-500/15 text-red-400 border-red-500/30',
   ABANDONED: 'bg-slate-600/20 text-slate-400 border-slate-600/40',
+  MISMATCH: 'bg-rose-500/20 text-rose-300 border-rose-500/45',
   PARTIALLY_REFUNDED: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
 };
+
+/**
+ * Order statuses eligible for Super Admin refund actions (`RefundPolicy.java`):
+ * `CONFIRMED` & `PREPARING` for active refunds, plus `CANCELLED` to retry a failed auto-refund.
+ */
+export const ADMIN_REFUNDABLE_ORDER_STATUSES: ReadonlySet<OrderStatus> = new Set<OrderStatus>([
+  'CONFIRMED',
+  'PREPARING',
+  'CANCELLED',
+]);
+
+/**
+ * Returns true when a Super Admin can manually issue/retry a refund on the order.
+ */
+export function isAdminRefundableOrderStatus(status: string): boolean {
+  return isOrderStatus(status) && ADMIN_REFUNDABLE_ORDER_STATUSES.has(status);
+}
 
 export function getOrderStatusBadgeClass(status: string): string {
   return (

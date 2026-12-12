@@ -129,9 +129,12 @@ export interface Order {
   subtotalKobo: number;
   deliveryFeeKobo: number;
   totalKobo: number;
+  currency?: string;
+  totalFormatted?: string;
   location: OrderLocation;
   note?: string;
   status: OrderStatus;
+  paymentStatus?: OrderPaymentAttemptStatus | null;
   deliveryMode?: string;
   scheduledFor?: string;
   paymentTxRef: string;
@@ -141,41 +144,6 @@ export interface Order {
   auditTrail: AuditTrail[];
   createdAt: string;
   updatedAt: string;
-}
-
-export type PaymentStatus =
-  | 'INITIATED'
-  | 'SUCCESSFUL'
-  | 'FAILED'
-  | 'ABANDONED'
-  | 'REFUNDED'
-  | 'PARTIALLY_REFUNDED';
-
-export interface PaymentRecord {
-  id: string;
-  txRef: string;
-  flwRef?: string;
-  orderCode: string;
-  amountKobo: number;
-  currency: 'NGN';
-  status: PaymentStatus;
-  customerPhone: string;
-  checkoutUrl?: string;
-  paidAt?: string;
-  metadata?: Record<string, any>;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface RefundRecord {
-  id: string;
-  paymentId: string;
-  orderCode: string;
-  amountKobo: number;
-  reason: string;
-  flwRefundId?: string;
-  status: 'SUCCESS' | 'FAILED';
-  createdAt: string;
 }
 
 export interface CustomerUser {
@@ -242,7 +210,19 @@ export interface QuoteRequest {
   currency?: string;
 }
 
+export interface QuoteScheduledFor {
+  utc?: string;
+  local?: string;
+}
+
 export interface QuoteResponse {
+  quoteId?: string;
+  kitchenId?: number;
+  kitchenName?: string;
+  currency?: string;
+  mode?: 'NOW' | 'PRE_ORDER' | string;
+  scheduledFor?: QuoteScheduledFor;
+  expiresAt?: string;
   items: Array<{
     presetId: string;
     presetName: string;
@@ -260,7 +240,6 @@ export interface QuoteResponse {
   subtotalFormatted?: string;
   deliveryFeeFormatted?: string;
   grandTotalFormatted?: string;
-  currency?: string;
   deliveryDistanceKm?: number;
   isWithinZone: boolean;
   zoneMessage?: string;
@@ -677,6 +656,92 @@ export interface FeedbackPageResponse {
   first: boolean;
   last: boolean;
   empty: boolean;
+}
+
+// ─── Customer Payment Return & Super Admin Payments / Refunds (OpenAPI 1:1) ──
+export type OrderPaymentAttemptStatus =
+  | 'INITIATED'
+  | 'PENDING'
+  | 'SUCCESSFUL'
+  | 'FAILED'
+  | 'ABANDONED'
+  | 'MISMATCH';
+
+export interface CustomerOrderStatusResponse {
+  code: string;
+  status: OrderStatus;
+  total?: {
+    amountMinor: number;
+    currency: string;
+    formatted: string;
+  } | null;
+  deliveryMode?: 'NOW' | 'PRE_ORDER' | string | null;
+  scheduledFor?: string | null;
+  paymentStatus?: OrderPaymentAttemptStatus | null;
+}
+
+export interface AdminPaymentTransaction {
+  id: number;
+  gateway: string;
+  reference: string;
+  orderCode: string;
+  kitchenId?: number | null;
+  expectedAmount: number;
+  expectedCurrency: string;
+  receivedAmount?: number | null;
+  receivedCurrency?: string | null;
+  gatewayTransactionId?: string | null;
+  gatewayStatus?: string | null;
+  checkoutUrl?: string | null;
+  status: OrderPaymentAttemptStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminPaymentTransactionPage {
+  items: AdminPaymentTransaction[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  first: boolean;
+  last: boolean;
+  empty: boolean;
+}
+
+export type AdminRefundStatus = 'PENDING' | 'COMPLETED' | 'FAILED';
+
+export interface AdminRefundRecord {
+  id: number;
+  orderCode: string;
+  requestKey?: string | null;
+  gateway: string;
+  paymentReference?: string | null;
+  gatewayTransactionId?: string | null;
+  gatewayRefundId?: string | null;
+  kitchenId?: number | null;
+  amount: number;
+  currency: string;
+  reason?: string | null;
+  status: AdminRefundStatus;
+  failureReason?: string | null;
+  createdAt: string;
+}
+
+export interface AdminRefundPage {
+  items: AdminRefundRecord[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  first: boolean;
+  last: boolean;
+  empty: boolean;
+}
+
+export interface AdminOrderRefundPayload {
+  amountMinor?: number;
+  reason?: string;
 }
 
 

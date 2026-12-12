@@ -28,16 +28,22 @@ export async function GET(req: NextRequest) {
   try {
     // ── Primary: public status endpoint (contract section 2.10) ──────────────
     const statusRes = await backendFetch(
-      `/orders/${encodeURIComponent(code)}/status`
+      `/orders/${encodeURIComponent(code)}/status`,
+      { cache: 'no-store' }
     );
-    const statusData = await statusRes.json();
+    const statusData = await statusRes.json().catch(() => ({}));
 
     if (!statusRes.ok) {
-      const errorCode = statusData.code || statusData.errorCode || '';
+      const errorCode =
+        statusData?.code ||
+        statusData?.errorCode ||
+        statusData?.properties?.code ||
+        statusData?.properties?.errorCode ||
+        '';
       return NextResponse.json(
         {
-          title: 'Order Not Found',
-          detail: `No order found with code ${code}.`,
+          title: statusData?.title || 'Order Not Found',
+          detail: statusData?.detail || `No order found with code ${code}.`,
           code: errorCode || 'ORDER_NOT_FOUND',
         },
         { status: statusRes.status === 404 ? 404 : statusRes.status }
@@ -52,11 +58,11 @@ export async function GET(req: NextRequest) {
     if (adminToken) {
       const searchRes = await backendFetch(
         `/admin/orders?code=${encodeURIComponent(code)}&page=0&size=5`,
-        { method: 'GET' },
+        { method: 'GET', cache: 'no-store' },
         { Authorization: `Bearer ${adminToken}` }
       );
       if (searchRes.ok) {
-        const searchData = await searchRes.json();
+        const searchData = await searchRes.json().catch(() => ({}));
         const content = searchData.content || searchData.orders || [];
         if (content.length > 0) {
           // Verify phone matches (last 6 digits) — privacy guard
@@ -67,7 +73,19 @@ export async function GET(req: NextRequest) {
           });
           if (rawOrder) {
             const order = adaptOrder(rawOrder);
-            return NextResponse.json({ success: true, order });
+            return NextResponse.json({
+              success: true,
+              order: {
+                ...order,
+                paymentStatus: statusData?.paymentStatus ?? null,
+                ...(statusData?.total?.formatted && !order.totalFormatted
+                  ? { totalFormatted: statusData.total.formatted }
+                  : {}),
+                ...(statusData?.total?.currency && !order.currency
+                  ? { currency: statusData.total.currency }
+                  : {}),
+              },
+            });
           }
           // Order found but phone doesn't match — return 403
           return NextResponse.json(
@@ -91,9 +109,11 @@ export async function GET(req: NextRequest) {
       subtotalKobo: 0,
       deliveryFeeKobo: 0,
       totalKobo: statusData.total?.amountMinor ?? statusData.totalMinor ?? 0,
+      currency: statusData.total?.currency,
+      totalFormatted: statusData.total?.formatted,
       location: { lat: 0, lng: 0, address: '', landmark: '' },
       status: statusData.status,
-      paymentStatus: statusData.paymentStatus,
+      paymentStatus: statusData.paymentStatus ?? null,
       deliveryMode: statusData.deliveryMode,
       scheduledFor: statusData.scheduledFor,
       paymentTxRef: '',
