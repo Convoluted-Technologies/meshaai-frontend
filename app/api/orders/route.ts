@@ -1,5 +1,34 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { backendFetch, adaptOrder } from '@/lib/backend';
+import { toQuoteOptionPayload } from '@/lib/prepOptions';
+
+interface IncomingOrderExtra {
+  extraId?: string;
+  id?: string;
+}
+
+interface IncomingOrderOption {
+  groupId?: string;
+  optionId?: string;
+}
+
+interface IncomingOrderLine {
+  presetId: string;
+  qty: number;
+  extras?: IncomingOrderExtra[];
+  options?: IncomingOrderOption[];
+}
+
+function extractProblemCode(raw: unknown): string | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const props =
+    obj.properties && typeof obj.properties === 'object' && !Array.isArray(obj.properties)
+      ? (obj.properties as Record<string, unknown>)
+      : undefined;
+  const code = obj.code || obj.errorCode || props?.code || props?.errorCode;
+  return typeof code === 'string' && code.trim() ? code.trim() : undefined;
+}
 
 export async function POST(req: NextRequest) {
   const idempotencyKey =
@@ -24,12 +53,13 @@ export async function POST(req: NextRequest) {
     // ── Step 1: get a fresh quoteId from backend if not already provided ──
     let quoteId = providedQuoteId;
     if (!quoteId) {
-      const lines = items.map((item: any) => ({
+      const lines = (items as IncomingOrderLine[]).map((item) => ({
         presetId: item.presetId,
         qty: item.qty,
         modifiers: (item.extras || [])
-          .map((e: any) => ({ modifierId: e.extraId || e.id, qty: 1 }))
-          .filter((m: any) => m.modifierId),
+          .map((e) => ({ modifierId: e.extraId || e.id || '', qty: 1 }))
+          .filter((m) => Boolean(m.modifierId)),
+        options: toQuoteOptionPayload(item.options),
       }));
 
       const quoteRes = await backendFetch('/orders/quote', {
@@ -41,10 +71,15 @@ export async function POST(req: NextRequest) {
         }),
       });
 
-      const quoteData = await quoteRes.json();
+      const quoteData = await quoteRes.json().catch(() => ({}));
       if (!quoteRes.ok) {
+        const code = extractProblemCode(quoteData);
         return NextResponse.json(
-          { title: 'Quote Failed', detail: quoteData?.message || quoteData?.detail || 'Could not get delivery quote' },
+          {
+            title: quoteData?.title || 'Quote Failed',
+            detail: quoteData?.detail || quoteData?.message || 'Could not get delivery quote',
+            ...(code ? { code } : {}),
+          },
           { status: quoteRes.status }
         );
       }
@@ -69,11 +104,16 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify(orderBody),
     }, extraHeaders);
 
-    const orderData = await orderRes.json();
+    const orderData = await orderRes.json().catch(() => ({}));
 
     if (!orderRes.ok) {
+      const code = extractProblemCode(orderData);
       return NextResponse.json(
-        { title: 'Order Creation Failed', detail: orderData?.message || orderData?.detail || 'Unable to process order creation' },
+        {
+          title: orderData?.title || 'Order Creation Failed',
+          detail: orderData?.detail || orderData?.message || 'Unable to process order creation',
+          ...(code ? { code } : {}),
+        },
         { status: orderRes.status }
       );
     }
@@ -83,10 +123,11 @@ export async function POST(req: NextRequest) {
       { success: true, message: 'Order created successfully. Please proceed to payment.', order },
       { status: 201 }
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[orders POST] error:', err);
+    const detail = err instanceof Error && err.message ? err.message : 'Unable to process order creation';
     return NextResponse.json(
-      { title: 'Order Creation Failed', detail: err.message || 'Unable to process order creation' },
+      { title: 'Order Creation Failed', detail },
       { status: 502 }
     );
   }

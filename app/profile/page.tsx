@@ -5,6 +5,8 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import { useCart, SupportedCurrency } from "@/context/CartContext";
+import { formatPrepOptionsLabel } from "@/lib/prepOptions";
+import type { OrderItemOption } from "@/lib/types";
 import {
   getStoredCustomerSession,
   storeCustomerSession,
@@ -40,7 +42,12 @@ interface OrderSummary {
   status: string;
   deliveryMode: string;
   createdAt: string;
-  items: { presetName: string; qty: number; unitPriceKobo: number }[];
+  items: {
+    presetName: string;
+    qty: number;
+    unitPriceKobo: number;
+    options?: OrderItemOption[];
+  }[];
 }
 
 type AuthMode = "choice" | "login" | "register" | "register-otp";
@@ -506,9 +513,27 @@ export default function ProfilePage() {
                               {o.status}
                             </span>
                           </div>
-                          <p className="text-xs text-slate-600 truncate max-w-md">
-                            {o.items?.map((i) => `${i.qty}× ${i.presetName}`).join(", ") || "Meal Order"}
-                          </p>
+                          {o.items && o.items.length > 0 ? (
+                            <ul className="space-y-1 max-w-md">
+                              {o.items.map((item, idx) => {
+                                const prepLabel = formatPrepOptionsLabel(item.options);
+                                return (
+                                  <li key={`${item.presetName}-${idx}`} className="text-xs text-slate-700">
+                                    <span className="font-semibold">
+                                      {item.qty}× {item.presetName}
+                                    </span>
+                                    {prepLabel && (
+                                      <span className="block text-[11px] text-slate-500">
+                                        {prepLabel}
+                                      </span>
+                                    )}
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          ) : (
+                            <p className="text-xs text-slate-600">Meal Order</p>
+                          )}
                           <p className="text-[11px] text-slate-400">
                             {new Date(o.createdAt).toLocaleString()}
                           </p>

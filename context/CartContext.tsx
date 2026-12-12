@@ -1,12 +1,20 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { PresetMeal, QuoteResponse, SelectedExtra } from '@/lib/types';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { PresetMeal, QuoteResponse, SelectedExtra, SelectedPrepOption } from '@/lib/types';
+import { resolveErrorMessage } from '@/lib/errorCodes';
+import {
+  buildCartLineKey,
+  getDefaultPrepOptions,
+  toQuoteOptionPayload,
+} from '@/lib/prepOptions';
 import { useRouter } from 'next/navigation';
 
 export interface CartLineItem {
+  presetId: string;
   qty: number;
   extras: SelectedExtra[];
+  options: SelectedPrepOption[];
 }
 
 export type SupportedCurrency = 'NGN' | 'USD' | 'GBP' | 'EUR' | 'CAD' | 'GHS' | 'KES';
@@ -38,11 +46,17 @@ interface CartContextType {
   backendWakingUp: boolean;
   cart: Record<string, CartLineItem>;
   totalCartCount: number;
+  getPresetCartQty: (presetId: string) => number;
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
-  addToCart: (presetId: string, qty: number, extras: SelectedExtra[]) => void;
-  updateQuantity: (presetId: string, delta: number) => void;
-  removeFromCart: (presetId: string) => void;
+  addToCart: (
+    presetId: string,
+    qty: number,
+    extras: SelectedExtra[],
+    options?: SelectedPrepOption[]
+  ) => void;
+  updateQuantity: (lineKey: string, delta: number) => void;
+  removeFromCart: (lineKey: string) => void;
   clearCart: () => void;
   quote: QuoteResponse | null;
   quoteError: string;
@@ -79,17 +93,83 @@ const CartContext = createContext<CartContextType | undefined>(undefined);
 const DEFAULT_LAT = 9.0765;
 const DEFAULT_LNG = 7.3986;
 
-const STORAGE_CART_KEY = 'meeshaai_cart_v2';
+const STORAGE_CART_KEY = 'meeshaai_cart_v3';
+const LEGACY_STORAGE_CART_KEY_V2 = 'meeshaai_cart_v2';
 const STORAGE_LOC_KEY = 'meeshaai_loc_v2';
 const STORAGE_CURRENCY_KEY = 'meeshaai_currency_v1';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Safely normalizes stored v3 cart JSON into a canonical line-keyed map.
+ */
+function normalizeV3Cart(raw: unknown): Record<string, CartLineItem> {
+  if (!isRecord(raw)) return {};
+  const normalized: Record<string, CartLineItem> = {};
+
+  for (const value of Object.values(raw)) {
+    if (!isRecord(value)) continue;
+    const presetId = typeof value.presetId === 'string' ? value.presetId.trim() : '';
+    const qty = typeof value.qty === 'number' && Number.isFinite(value.qty) ? Math.floor(value.qty) : 0;
+    if (!presetId || qty <= 0) continue;
+
+    const extras: SelectedExtra[] = Array.isArray(value.extras) ? (value.extras as SelectedExtra[]) : [];
+    const options: SelectedPrepOption[] = Array.isArray(value.options)
+      ? (value.options as SelectedPrepOption[]).filter(
+          (o) => o && typeof o.groupId === 'string' && typeof o.optionId === 'string'
+        )
+      : [];
+
+    const lineKey = buildCartLineKey(presetId, extras, options);
+    const existing = normalized[lineKey];
+    if (existing) {
+      normalized[lineKey] = { ...existing, qty: existing.qty + qty };
+    } else {
+      normalized[lineKey] = { presetId, qty, extras, options };
+    }
+  }
+
+  return normalized;
+}
+
+/**
+ * Converts a legacy `meeshaai_cart_v2` map (`{ [presetId]: { qty, extras } }`)
+ * into `meeshaai_cart_v3` format with `options: []`. Once the catalog loads,
+ * default options for presets with `optionGroups` are backfilled and re-keyed.
+ */
+function migrateV2CartToV3(raw: unknown): Record<string, CartLineItem> {
+  if (!isRecord(raw)) return {};
+  const migrated: Record<string, CartLineItem> = {};
+
+  for (const [presetId, value] of Object.entries(raw)) {
+    if (!presetId || !isRecord(value)) continue;
+    const qty = typeof value.qty === 'number' && Number.isFinite(value.qty) ? Math.floor(value.qty) : 0;
+    if (qty <= 0) continue;
+
+    const extras: SelectedExtra[] = Array.isArray(value.extras) ? (value.extras as SelectedExtra[]) : [];
+    const options: SelectedPrepOption[] = [];
+    const lineKey = buildCartLineKey(presetId, extras, options);
+    const existing = migrated[lineKey];
+    if (existing) {
+      migrated[lineKey] = { ...existing, qty: existing.qty + qty };
+    } else {
+      migrated[lineKey] = { presetId, qty, extras, options };
+    }
+  }
+
+  return migrated;
+}
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [presets, setPresets] = useState<PresetMeal[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
 
-  // Persistent cart in localStorage
+  // Persistent line-keyed cart in localStorage (v3)
   const [cart, setCart] = useState<Record<string, CartLineItem>>({});
+  const cartLoadedRef = useRef<boolean>(false);
   const [isCartOpen, setIsCartOpenState] = useState<boolean>(false);
 
   // Persistent location
@@ -115,13 +195,27 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const latestQuoteId = React.useRef<string | null>(null);
   const [backendWakingUp, setBackendWakingUp] = useState<boolean>(false);
 
-  // ── Load cached cart, location, and currency on mount ─────────────────────
+  // ── Load cached cart (with v2 → v3 migration), location, and currency on mount ──
   useEffect(() => {
     try {
-      const savedCart = localStorage.getItem(STORAGE_CART_KEY);
-      if (savedCart) {
-        setCart(JSON.parse(savedCart));
+      const savedV3 = localStorage.getItem(STORAGE_CART_KEY);
+      if (savedV3) {
+        const parsedV3: unknown = JSON.parse(savedV3);
+        setCart(normalizeV3Cart(parsedV3));
+      } else {
+        const savedV2 = localStorage.getItem(LEGACY_STORAGE_CART_KEY_V2);
+        if (savedV2) {
+          const parsedV2: unknown = JSON.parse(savedV2);
+          const migrated = migrateV2CartToV3(parsedV2);
+          setCart(migrated);
+          try {
+            localStorage.setItem(STORAGE_CART_KEY, JSON.stringify(migrated));
+            localStorage.removeItem(LEGACY_STORAGE_CART_KEY_V2);
+          } catch { }
+        }
       }
+      cartLoadedRef.current = true;
+
       const savedLoc = localStorage.getItem(STORAGE_LOC_KEY);
       if (savedLoc) {
         const parsed = JSON.parse(savedLoc);
@@ -141,13 +235,79 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         fetchCatalog();
       }
     } catch {
+      cartLoadedRef.current = true;
       fetchCatalog();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ── Save cart changes to localStorage ──────────────────────────────────────
+  // ── Backfill default prep options onto migrated/empty-options lines once presets load ──
+  // Re-computes each line's canonical key and merges quantities if a matching default
+  // line already exists, preventing duplicate lines that both display Fried · Toasted.
   useEffect(() => {
+    if (presets.length === 0) return;
+
+    const presetById = new Map<string, PresetMeal>();
+    for (const p of presets) {
+      presetById.set(p.id, p);
+    }
+
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      setCart((prev) => {
+        const entries = Object.entries(prev);
+        if (entries.length === 0) return prev;
+
+        let changed = false;
+        const nextCart: Record<string, CartLineItem> = {};
+
+        for (const [existingKey, line] of entries) {
+          if (line.options.length === 0) {
+            const preset = presetById.get(line.presetId);
+            const defaults = preset ? getDefaultPrepOptions(preset.optionGroups) : [];
+            if (defaults.length > 0) {
+              changed = true;
+              const nextKey = buildCartLineKey(line.presetId, line.extras, defaults);
+              const already = nextCart[nextKey];
+              if (already) {
+                nextCart[nextKey] = {
+                  ...already,
+                  qty: already.qty + line.qty,
+                };
+              } else {
+                nextCart[nextKey] = {
+                  ...line,
+                  options: defaults,
+                };
+              }
+              continue;
+            }
+          }
+
+          const already = nextCart[existingKey];
+          if (already) {
+            changed = true;
+            nextCart[existingKey] = {
+              ...already,
+              qty: already.qty + line.qty,
+            };
+          } else {
+            nextCart[existingKey] = line;
+          }
+        }
+
+        return changed ? nextCart : prev;
+      });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [presets]);
+
+  // ── Save cart changes to localStorage (only after initial load/migration) ──
+  useEffect(() => {
+    if (!cartLoadedRef.current) return;
     try { localStorage.setItem(STORAGE_CART_KEY, JSON.stringify(cart)); } catch { }
   }, [cart]);
 
@@ -278,39 +438,87 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const totalCartCount = Object.values(cart).reduce((sum, item) => sum + item.qty, 0);
 
-  function addToCart(presetId: string, qty: number, extras: SelectedExtra[]) {
-    if (qty <= 0) {
-      setCart((prev) => { const c = { ...prev }; delete c[presetId]; return c; });
-      return;
-    }
-    setCart((prev) => ({ ...prev, [presetId]: { qty, extras } }));
-  }
+  const getPresetCartQty = useCallback(
+    (presetId: string) =>
+      Object.values(cart).reduce(
+        (sum, line) => (line.presetId === presetId ? sum + line.qty : sum),
+        0
+      ),
+    [cart]
+  );
 
-  function updateQuantity(presetId: string, delta: number) {
+  function addToCart(
+    presetId: string,
+    qty: number,
+    extras: SelectedExtra[],
+    options: SelectedPrepOption[] = []
+  ) {
+    if (qty <= 0) return;
+    const lineKey = buildCartLineKey(presetId, extras, options);
     setCart((prev) => {
-      const current = prev[presetId] || { qty: 0, extras: [] };
-      const next = Math.max(0, current.qty + delta);
-      if (next === 0) { const c = { ...prev }; delete c[presetId]; return c; }
-      return { ...prev, [presetId]: { ...current, qty: next } };
+      const existing = prev[lineKey];
+      if (existing) {
+        return {
+          ...prev,
+          [lineKey]: {
+            ...existing,
+            qty: existing.qty + qty,
+          },
+        };
+      }
+      return {
+        ...prev,
+        [lineKey]: {
+          presetId,
+          qty,
+          extras,
+          options,
+        },
+      };
     });
   }
 
-  function removeFromCart(presetId: string) {
-    setCart((prev) => { const c = { ...prev }; delete c[presetId]; return c; });
+  function updateQuantity(lineKey: string, delta: number) {
+    setCart((prev) => {
+      const current = prev[lineKey];
+      if (!current) return prev;
+      const next = Math.max(0, current.qty + delta);
+      if (next === 0) {
+        const c = { ...prev };
+        delete c[lineKey];
+        return c;
+      }
+      return { ...prev, [lineKey]: { ...current, qty: next } };
+    });
+  }
+
+  function removeFromCart(lineKey: string) {
+    setCart((prev) => {
+      const c = { ...prev };
+      delete c[lineKey];
+      return c;
+    });
   }
 
   function clearCart() {
     setCart({});
     try {
       localStorage.removeItem(STORAGE_CART_KEY);
+      localStorage.removeItem(LEGACY_STORAGE_CART_KEY_V2);
     } catch { }
   }
 
   // ── Debounced quote ───────────────────────────────────────────────────────
   useEffect(() => {
-    const items = Object.entries(cart)
-      .filter(([_, l]) => l.qty > 0)
-      .map(([presetId, l]) => ({ presetId, qty: l.qty, extras: l.extras }));
+    latestQuoteId.current = null;
+    const items = Object.values(cart)
+      .filter((l) => l.qty > 0)
+      .map((l) => ({
+        presetId: l.presetId,
+        qty: l.qty,
+        extras: l.extras,
+        options: toQuoteOptionPayload(l.options),
+      }));
 
     if (items.length === 0) { setQuote(null); setQuoteError(''); return; }
 
@@ -325,7 +533,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ items, location: { lat, lng }, currency }),
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (res.ok && data.quote) {
           setQuote(data.quote);
           if (data.quoteId) latestQuoteId.current = data.quoteId;
@@ -343,7 +551,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           } else if (errorCode === 'PRESET_NOT_FOUND' || errorCode === 'PRESET_UNAVAILABLE') {
             setQuoteError('One or more items in your cart is currently unavailable.');
           } else {
-            setQuoteError(data.detail || data.title || 'Unable to calculate delivery quote.');
+            setQuoteError(resolveErrorMessage(data, 'Unable to calculate delivery quote.'));
           }
         }
       } catch {
@@ -355,9 +563,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, [cart, lat, lng, currency]);
 
   async function handleCreateOrderAndPay() {
-    const items = Object.entries(cart)
-      .filter(([_, l]) => l.qty > 0)
-      .map(([presetId, l]) => ({ presetId, qty: l.qty, extras: l.extras }));
+    const items = Object.values(cart)
+      .filter((l) => l.qty > 0)
+      .map((l) => ({
+        presetId: l.presetId,
+        qty: l.qty,
+        extras: l.extras,
+        options: toQuoteOptionPayload(l.options),
+      }));
 
     if (items.length === 0) return;
 
@@ -378,9 +591,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           ...(latestQuoteId.current ? { quoteId: latestQuoteId.current } : {}),
         }),
       });
-      const orderData = await orderRes.json();
+      const orderData = await orderRes.json().catch(() => ({}));
       if (!orderRes.ok) {
-        alert(orderData.detail || orderData.title || 'Failed to create order');
+        alert(resolveErrorMessage(orderData, 'Failed to create order'));
         setIsSubmitting(false);
         return;
       }
@@ -396,8 +609,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       } else {
         router.push(`/profile`);
       }
-    } catch (err: any) {
-      alert('Error: ' + err.message);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unexpected error';
+      alert('Error: ' + msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -429,7 +643,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   return (
     <CartContext.Provider value={{
       presets, loadingCatalog, backendWakingUp,
-      cart, totalCartCount, isCartOpen, setIsCartOpen,
+      cart, totalCartCount, getPresetCartQty, isCartOpen, setIsCartOpen,
       addToCart, updateQuantity, removeFromCart, clearCart,
       quote, quoteError,
       lat, lng, address, landmark, phone, note,

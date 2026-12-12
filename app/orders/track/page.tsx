@@ -6,7 +6,8 @@ import Navbar from "@/components/Navbar";
 import { useCart } from "@/context/CartContext";
 import { resolveErrorMessage } from "@/lib/errorCodes";
 import { formatOrderStatus } from "@/lib/orderStatus";
-import type { OrderStatus } from "@/lib/types";
+import { formatPrepOptionsLabel } from "@/lib/prepOptions";
+import type { OrderItemOption, OrderStatus } from "@/lib/types";
 
 interface TrackingExtra {
   extraId?: string;
@@ -23,6 +24,7 @@ interface TrackingItem {
   unitPriceKobo: number;
   totalKobo?: number;
   extras?: TrackingExtra[];
+  options?: OrderItemOption[];
 }
 
 interface TrackingLocation {
@@ -624,6 +626,7 @@ function OrderTrackerContent() {
                 </span>
                 <div className="divide-y divide-slate-100">
                   {order.items.map((item, idx) => {
+                    const prepLabel = formatPrepOptionsLabel(item.options);
                     const extraLabels = (item.extras || [])
                       .map((extra) => extra.name || extra.optionName || "")
                       .filter((label) => label.trim().length > 0);
@@ -641,8 +644,13 @@ function OrderTrackerContent() {
                           <p className="text-xs font-bold text-slate-900">
                             {item.qty}× {item.presetName}
                           </p>
+                          {prepLabel && (
+                            <p className="text-[11px] font-medium text-slate-600 mt-0.5">
+                              {prepLabel}
+                            </p>
+                          )}
                           {extraLabels.length > 0 && (
-                            <p className="text-[10px] text-slate-500">
+                            <p className="text-[10px] text-slate-500 mt-0.5">
                               + {extraLabels.join(", ")}
                             </p>
                           )}

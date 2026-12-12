@@ -28,12 +28,40 @@ export interface SelectedExtra {
   quantity?: number;
 }
 
+export interface PresetPrepOption {
+  id: string;
+  name: string;
+}
+
+export interface PresetOptionGroup {
+  id: string;
+  name: string;
+  required: boolean;
+  defaultOptionId: string;
+  options: PresetPrepOption[];
+}
+
+export interface SelectedPrepOption {
+  groupId: string;
+  groupName?: string;
+  optionId: string;
+  optionName?: string;
+}
+
+export interface OrderItemOption {
+  groupId: string;
+  groupName: string;
+  optionId: string;
+  optionName: string;
+}
+
 export interface PresetMeal {
   id: string;
   name: string;
   description: string;
   components: string[];
   extras?: PresetExtra[];
+  optionGroups?: PresetOptionGroup[];
   priceKobo: number;
   priceFormatted?: string;   // e.g. "£3.50" — straight from backend, always correct currency
   currencyCode?: string;     // e.g. "GBP"
@@ -57,6 +85,7 @@ export interface OrderItem {
   unitPriceKobo: number;
   qty: number;
   extras?: SelectedExtra[];
+  options?: OrderItemOption[];
   extrasTotalKobo: number;
   totalKobo: number;
 }
@@ -93,6 +122,7 @@ export interface AuditTrail {
 export interface Order {
   id: string;
   code: string;
+  customerName?: string;
   phone: string;
   customerId?: string;
   items: OrderItem[];
@@ -197,6 +227,10 @@ export interface QuoteRequestItem {
   presetId: string;
   qty: number;
   extras?: SelectedExtra[];
+  options?: Array<{
+    groupId: string;
+    optionId: string;
+  }>;
 }
 
 export interface QuoteRequest {
@@ -205,6 +239,7 @@ export interface QuoteRequest {
     lat: number;
     lng: number;
   };
+  currency?: string;
 }
 
 export interface QuoteResponse {
@@ -214,6 +249,7 @@ export interface QuoteResponse {
     unitPriceKobo: number;
     qty: number;
     extras?: SelectedExtra[];
+    options?: OrderItemOption[];
     extrasTotalKobo: number;
     totalKobo: number;
     totalFormatted?: string;
@@ -443,6 +479,7 @@ export interface QueueOrderItem {
   unitPrice?: QueuePrice;
   subtotal?: QueuePrice;
   modifiers?: QueueOrderModifier[];
+  options?: OrderItemOption[];
 }
 
 export interface QueueOrder {

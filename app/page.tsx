@@ -92,7 +92,7 @@ const quickActions = [
 ];
 
 export default function CustomerHomePage() {
-  const { presets, cart, formatPrice } = useCart();
+  const { presets, getPresetCartQty, formatPrice } = useCart();
   const [selectedPreset, setSelectedPreset] = useState<PresetMeal | null>(null);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
   const reduceMotion = useReducedMotion();
@@ -253,8 +253,8 @@ export default function CustomerHomePage() {
           {bestSellers.length > 0 ? (
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {bestSellers.map((preset, index) => {
-                const lineItem = cart[preset.id];
-                const inCart = Boolean(lineItem && lineItem.qty > 0);
+                const inCartQty = getPresetCartQty(preset.id);
+                const inCart = inCartQty > 0;
                 return (
                   <motion.article
                     key={preset.id}
@@ -280,7 +280,7 @@ export default function CustomerHomePage() {
                       {inCart && (
                         <span className="absolute bottom-4 left-4 inline-flex items-center gap-1.5 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white shadow-lg">
                           <TickCircle size={15} variant="Bold" />{" "}
-                          {lineItem?.qty} in cart
+                          {inCartQty} in cart
                         </span>
                       )}
                       {!preset.isAvailable && (
@@ -326,7 +326,7 @@ export default function CustomerHomePage() {
                         >
                           <Bag2 size={17} variant="Bold" />{" "}
                           {inCart
-                            ? `Edit cart (${lineItem?.qty ?? 0})`
+                            ? "Add another"
                             : preset.isAvailable
                               ? "Customize"
                               : "Unavailable"}
