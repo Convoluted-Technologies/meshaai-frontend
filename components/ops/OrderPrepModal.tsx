@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import {
   AlertCircle,
+  Bike,
   Loader2,
   Lock,
   MessageSquareText,
@@ -80,6 +81,7 @@ export function OrderPrepModal({
 
   const isQueue = selected.source === "queue";
   const isViewOnly = isQueue && Boolean(selected.order.viewOnly);
+  const isReadyForPickup = !isViewOnly && selected.order.status === "PREPARING";
   const nextStatus = getOpsNextStatus(selected.order.status);
   const transitionLabel = getOpsTransitionLabel(selected.order.status);
   const customerNote = (
@@ -184,21 +186,28 @@ export function OrderPrepModal({
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div className="bg-slate-800/80 rounded-xl p-3 border border-slate-800">
                   <p className="text-slate-500 mb-1">
-                    {selected.order.customerPhone
+                    {selected.order.customerName || selected.order.customerPhone
                       ? "Customer"
                       : selected.order.confirmedAt
                         ? "Confirmed At"
                         : "Kitchen"}
                   </p>
+                  {selected.order.customerName && (
+                    <p className="font-bold text-white truncate">
+                      {selected.order.customerName}
+                    </p>
+                  )}
                   <p className="font-mono font-bold text-white truncate">
                     {selected.order.customerPhone
                       ? selected.order.customerPhone
-                      : selected.order.confirmedAt
-                        ? formatInKitchenTimezone(
-                            selected.order.confirmedAt,
-                            kitchenTimezone
-                          )
-                        : selected.order.kitchenName || kitchenName || "—"}
+                      : selected.order.customerName
+                        ? selected.order.kitchenName || kitchenName || "—"
+                        : selected.order.confirmedAt
+                          ? formatInKitchenTimezone(
+                              selected.order.confirmedAt,
+                              kitchenTimezone
+                            )
+                          : selected.order.kitchenName || kitchenName || "—"}
                   </p>
                 </div>
                 <div className="bg-slate-800/80 rounded-xl p-3 border border-slate-800">
@@ -237,6 +246,11 @@ export function OrderPrepModal({
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div className="bg-slate-800/80 rounded-xl p-3 border border-slate-800">
                   <p className="text-slate-500 mb-1">Customer</p>
+                  {selected.order.customerName && (
+                    <p className="font-bold text-white truncate">
+                      {selected.order.customerName}
+                    </p>
+                  )}
                   <p className="font-mono font-bold text-white">
                     {selected.order.phone || "—"}
                   </p>
@@ -312,6 +326,22 @@ export function OrderPrepModal({
                         </p>
                       </div>
 
+                      {item.options && item.options.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {item.options.map((opt, optIdx) => (
+                            <span
+                              key={`${opt.groupId}-${opt.optionId}-${optIdx}`}
+                              className="inline-flex items-center rounded-md bg-emerald-500/15 border border-emerald-500/35 px-2 py-0.5 text-[11px] font-bold text-emerald-200"
+                            >
+                              <span className="text-emerald-400/90 font-semibold mr-1">
+                                {opt.groupName}:
+                              </span>
+                              <span>{opt.optionName}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
                       {item.modifiers && item.modifiers.length > 0 && (
                         <ul
                           aria-label={`Modifiers for ${item.presetName}`}
@@ -366,6 +396,22 @@ export function OrderPrepModal({
                       </p>
                     </div>
 
+                    {item.options && item.options.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {item.options.map((opt, optIdx) => (
+                          <span
+                            key={`${opt.groupId}-${opt.optionId}-${optIdx}`}
+                            className="inline-flex items-center rounded-md bg-emerald-500/15 border border-emerald-500/35 px-2 py-0.5 text-[11px] font-bold text-emerald-200"
+                          >
+                            <span className="text-emerald-400/90 font-semibold mr-1">
+                              {opt.groupName}:
+                            </span>
+                            <span>{opt.optionName}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
                     {item.extras && item.extras.length > 0 && (
                       <ul
                         aria-label={`Modifiers for ${item.presetName}`}
@@ -399,8 +445,8 @@ export function OrderPrepModal({
           </div>
         </div>
 
-        {/* Footer: View-Only Lock Notice OR Single Forward Transition Button */}
-        {(isViewOnly || (nextStatus && transitionLabel)) && (
+        {/* Footer: View-Only Lock Notice, Passive Rider Pickup Notice, OR Single Forward Transition Button */}
+        {(isViewOnly || isReadyForPickup || (nextStatus && transitionLabel)) && (
           <div className="p-5 pt-4 border-t border-slate-800 shrink-0 bg-slate-900">
             {isViewOnly ? (
               <div className="flex items-center gap-2.5 p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-300">
@@ -408,6 +454,17 @@ export function OrderPrepModal({
                 <span>
                   This pre-order is view-only and cannot be transitioned until
                   the kitchen opens.
+                </span>
+              </div>
+            ) : isReadyForPickup ? (
+              <div className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-800/80 border border-slate-700 text-xs text-slate-300">
+                <Bike
+                  className="w-4 h-4 text-amber-400 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>
+                  Ready for rider pickup — riders claim prepared orders from the
+                  Rider Pool.
                 </span>
               </div>
             ) : nextStatus && transitionLabel ? (

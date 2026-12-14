@@ -1,8 +1,15 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Check, Plus, Minus, ShoppingBag, Sparkles } from "lucide-react";
-import { PresetMeal, SelectedExtra } from "@/lib/types";
+import { X, Check, Plus, Minus, ShoppingBag, Sparkles, Utensils } from "lucide-react";
+import type {
+  PresetMeal,
+  PresetOptionGroup,
+  PresetPrepOption,
+  SelectedExtra,
+  SelectedPrepOption,
+} from "@/lib/types";
+import { getDefaultPrepOptions } from "@/lib/prepOptions";
 import { useCart } from "@/context/CartContext";
 
 interface Props {
@@ -10,23 +17,25 @@ interface Props {
   onClose: () => void;
 }
 
-export default function DishDetailModal({ preset, onClose }: Props) {
-  const { addToCart, cart, formatPrice } = useCart();
-  const [selectedExtras, setSelectedExtras] = useState<SelectedExtra[]>([]);
-  const [qty, setQty] = useState(1);
+interface ContentProps {
+  preset: PresetMeal;
+  onClose: () => void;
+}
 
-  // Pre-populate from existing cart entry when modal opens
-  useEffect(() => {
-    if (!preset) return;
-    const existing = cart[preset.id];
-    setQty(existing ? existing.qty : 1);
-    setSelectedExtras(existing?.extras || []);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset]);
+/**
+ * Inner modal content keyed by `preset.id` on mount so every open starts fresh
+ * (qty 1, empty extras, explicit catalog default prep options) with zero stale state.
+ */
+function DishDetailModalContent({ preset, onClose }: ContentProps) {
+  const { addToCart, formatPrice } = useCart();
+  const [selectedExtras, setSelectedExtras] = useState<SelectedExtra[]>([]);
+  const [selectedOptions, setSelectedOptions] = useState<SelectedPrepOption[]>(
+    () => getDefaultPrepOptions(preset.optionGroups),
+  );
+  const [qty, setQty] = useState(1);
 
   // Close on Escape + lock body scroll
   useEffect(() => {
-    if (!preset) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
@@ -35,9 +44,34 @@ export default function DishDetailModal({ preset, onClose }: Props) {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [preset, onClose]);
+  }, [onClose]);
 
-  if (!preset) return null;
+  const optionGroups = preset.optionGroups ?? [];
+
+  const handleSelectOption = (
+    group: PresetOptionGroup,
+    option: PresetPrepOption,
+  ) => {
+    setSelectedOptions((prev) => {
+      const nextSelection: SelectedPrepOption = {
+        groupId: group.id,
+        groupName: group.name,
+        optionId: option.id,
+        optionName: option.name,
+      };
+      const exists = prev.some((o) => o.groupId === group.id);
+      if (exists) {
+        return prev.map((o) => (o.groupId === group.id ? nextSelection : o));
+      }
+      return [...prev, nextSelection];
+    });
+  };
+
+  const getSelectedOptionId = (group: PresetOptionGroup): string => {
+    const picked = selectedOptions.find((o) => o.groupId === group.id);
+    if (picked) return picked.optionId;
+    return group.defaultOptionId || group.options[0]?.id || "";
+  };
 
   const toggleExtra = (extra: {
     id: string;
@@ -67,11 +101,25 @@ export default function DishDetailModal({ preset, onClose }: Props) {
   const grandTotal = (preset.priceKobo + extrasTotalKobo) * qty;
 
   const handleAddToCart = () => {
-    addToCart(preset.id, qty, selectedExtras);
+    // Ensure every active option group has an explicit selection before adding
+    const resolvedOptions: SelectedPrepOption[] = [];
+    for (const group of optionGroups) {
+      const chosenId = getSelectedOptionId(group);
+      const opt =
+        group.options.find((o) => o.id === chosenId) ?? group.options[0];
+      if (opt) {
+        resolvedOptions.push({
+          groupId: group.id,
+          groupName: group.name,
+          optionId: opt.id,
+          optionName: opt.name,
+        });
+      }
+    }
+
+    addToCart(preset.id, qty, selectedExtras, resolvedOptions);
     onClose();
   };
-
-  const inCart = !!cart[preset.id];
 
   return (
     <>
@@ -122,7 +170,7 @@ export default function DishDetailModal({ preset, onClose }: Props) {
             {/* What's included */}
             <div className="space-y-3">
               <h3 className="text-sm font-bold text-neutral-900">
-                What's included
+                What&apos;s included
               </h3>
               <div className="flex flex-wrap gap-2">
                 {preset.components.map((c, i) => (
@@ -136,6 +184,67 @@ export default function DishDetailModal({ preset, onClose }: Props) {
                 ))}
               </div>
             </div>
+
+            {/* Preparation Options (always expanded with explicit visible defaults) */}
+            {optionGroups.length > 0 && (
+              <div className="space-y-5">
+                {optionGroups.map((group) => {
+                  const activeOptionId = getSelectedOptionId(group);
+                  const headingId = `prep-group-${group.id}`;
+                  return (
+                    <div key={group.id} className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3
+                          id={headingId}
+                          className="flex items-center gap-1.5 text-sm font-bold text-neutral-900"
+                        >
+                          <Utensils
+                            className="h-4 w-4 text-[#e31b23]"
+                            aria-hidden="true"
+                          />
+                          <span>{group.name}</span>
+                        </h3>
+                        <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-[11px] font-semibold text-neutral-500">
+                          Included
+                        </span>
+                      </div>
+
+                      <div
+                        role="radiogroup"
+                        aria-labelledby={headingId}
+                        className="flex flex-wrap gap-2"
+                      >
+                        {group.options.map((opt) => {
+                          const isSelected = activeOptionId === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={isSelected}
+                              onClick={() => handleSelectOption(group, opt)}
+                              className={`inline-flex min-h-[42px] items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-[#e31b23]/40 ${
+                                isSelected
+                                  ? "bg-[#e31b23] text-white shadow-sm shadow-[#e31b23]/25 ring-2 ring-[#e31b23]"
+                                  : "bg-white text-neutral-700 ring-1 ring-neutral-200 hover:bg-neutral-50 hover:ring-neutral-300"
+                              }`}
+                            >
+                              {isSelected && (
+                                <Check
+                                  className="h-3.5 w-3.5 shrink-0"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span>{opt.name}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Extras */}
             {preset.extras && preset.extras.length > 0 && (
@@ -235,7 +344,7 @@ export default function DishDetailModal({ preset, onClose }: Props) {
               <>
                 <span className="flex items-center gap-2">
                   <ShoppingBag className="h-4 w-4" />
-                  {inCart ? "Update cart" : "Add to cart"}
+                  Add to cart
                 </span>
                 <span className="font-black tabular-nums">
                   {formatPrice(grandTotal)}
@@ -248,5 +357,16 @@ export default function DishDetailModal({ preset, onClose }: Props) {
         </div>
       </div>
     </>
+  );
+}
+
+export default function DishDetailModal({ preset, onClose }: Props) {
+  if (!preset) return null;
+  return (
+    <DishDetailModalContent
+      key={preset.id}
+      preset={preset}
+      onClose={onClose}
+    />
   );
 }

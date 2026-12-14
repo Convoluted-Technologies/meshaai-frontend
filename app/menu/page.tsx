@@ -6,7 +6,6 @@ import {
   Search,
   X,
   Plus,
-  Pencil,
   Flame,
   RefreshCw,
   UtensilsCrossed,
@@ -25,7 +24,7 @@ export default function MenuPage() {
     loadingCatalog,
     backendWakingUp,
     fetchCatalog,
-    cart,
+    getPresetCartQty,
     formatPrice,
   } = useCart();
   const [selectedPreset, setSelectedPreset] = useState<PresetMeal | null>(null);
@@ -160,8 +159,8 @@ export default function MenuPage() {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {filteredPresets.map((preset, index) => {
-                const lineItem = cart[preset.id];
-                const inCart = !!lineItem && lineItem.qty > 0;
+                const inCartQty = getPresetCartQty(preset.id);
+                const inCart = inCartQty > 0;
                 const extraCount = Math.max(0, preset.components.length - 3);
 
                 return (
@@ -192,7 +191,7 @@ export default function MenuPage() {
                           className="absolute left-3 top-3 rounded-full px-3 py-1 text-xs font-bold text-white shadow-md"
                           style={{ background: BRAND }}
                         >
-                          {lineItem.qty} in cart
+                          {inCartQty} in cart
                         </span>
                       )}
 
@@ -245,18 +244,14 @@ export default function MenuPage() {
                           disabled={!preset.isAvailable}
                           aria-label={
                             inCart
-                              ? `Edit ${preset.name}`
+                              ? `Add another ${preset.name}`
                               : `Customise ${preset.name}`
                           }
                           className="inline-flex items-center gap-1.5 rounded-full py-2.5 pl-4 pr-5 text-sm font-bold text-white shadow-sm transition hover:brightness-90 disabled:opacity-40"
                           style={{ background: BRAND }}
                         >
-                          {inCart ? (
-                            <Pencil className="h-4 w-4" />
-                          ) : (
-                            <Plus className="h-4 w-4" />
-                          )}
-                          {inCart ? "Edit" : "Add"}
+                          <Plus className="h-4 w-4" />
+                          {inCart ? "Add another" : "Add"}
                         </motion.button>
                       </div>
                     </div>

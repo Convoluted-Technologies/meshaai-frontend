@@ -95,15 +95,6 @@ export async function GET() {
           responses: { '200': { description: 'Checkout URL and transaction reference' } },
         },
       },
-      '/api/payments/webhook': {
-        post: {
-          summary: 'Flutterwave webhook handler',
-          parameters: [
-            { in: 'header', name: 'verif-hash', required: true, schema: { type: 'string' } },
-          ],
-          responses: { '200': { description: 'Webhook processed successfully' } },
-        },
-      },
       '/api/admin/orders': {
         get: { summary: 'List and filter orders for admin' },
       },

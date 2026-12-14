@@ -1,15 +1,19 @@
 "use client";
 
-import { Suspense, useState, useEffect } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { AlertCircle } from "lucide-react";
 import {
+  AdminOptionGroup,
+  AdminRefundRecord,
   AdminSessionUser,
+  FeedbackItem,
+  FeedbackPageResponse,
   Kitchen,
   Order,
   OrderStatus,
   PresetMeal,
   PresetVersionHistory,
-  PaymentRecord,
 } from "@/lib/types";
 import {
   ADMIN_SESSION_STORAGE_KEY,
@@ -21,16 +25,115 @@ import {
   resetAdminSessionGuard,
   sanitizeAdminSessionUser,
 } from "@/lib/adminFetch";
+import { formatMinorCurrency } from "@/lib/currency";
 import { resolveErrorMessage } from "@/lib/errorCodes";
 import {
   ADMIN_TRANSITION_STATUSES,
   getOrderStatusBadgeClass,
+  isAdminRefundableOrderStatus,
 } from "@/lib/orderStatus";
 import { KitchensTab } from "@/components/admin/KitchensTab";
 import { DeliveryFeeRulesSection } from "@/components/admin/DeliveryFeeRulesSection";
+import { RidersSection } from "@/components/admin/RidersSection";
+import { FeedbackSection } from "@/components/admin/FeedbackSection";
+import { PaymentsSection } from "@/components/admin/PaymentsSection";
+import {
+  DRAFT_GROUP_ID_PREFIX,
+  ProductOptionGroupsSection,
+  validateSelectedOptionGroups,
+} from "@/components/admin/ProductOptionGroupsSection";
+import {
+  AdminRefundModal,
+  type AdminRefundModalTarget,
+} from "@/components/admin/AdminRefundModal";
+
+const FEEDBACK_LAST_SEEN_KEY = "Meeshaai_admin_feedback_last_seen_at";
+const FEEDBACK_EPOCH_ISO = "1970-01-01T00:00:00.000Z";
+
+function readStoredFeedbackLastSeenMs(): number | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(FEEDBACK_LAST_SEEN_KEY);
+    if (!raw) return null;
+    const parsed = Date.parse(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredFeedbackLastSeenIso(iso: string): number | null {
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return null;
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(FEEDBACK_LAST_SEEN_KEY, new Date(parsed).toISOString());
+    } catch {
+      // Ignore storage quota exceptions
+    }
+  }
+  return parsed;
+}
+
+function getNewestFeedbackIso(items: FeedbackItem[]): string | null {
+  let bestIso: string | null = null;
+  let bestMs = -Infinity;
+  for (const item of items) {
+    const ms = Date.parse(item.createdAt);
+    if (Number.isFinite(ms) && ms > bestMs) {
+      bestMs = ms;
+      bestIso = item.createdAt;
+    }
+  }
+  return bestIso;
+}
 
 // ─── Status colour helper (shared with /ops) ─────────────────────────────────
 const statusBadge = getOrderStatusBadgeClass;
+
+function cloneAdminOptionGroups(groups: AdminOptionGroup[]): AdminOptionGroup[] {
+  return groups.map((group) => ({
+    ...group,
+    options: (group.options || []).map((opt) => ({ ...opt })),
+  }));
+}
+
+function formatProductSaveError(
+  data: Record<string, unknown>,
+  fallback: string
+): string {
+  const detail =
+    typeof data.detail === "string" && data.detail.trim()
+      ? data.detail.trim()
+      : fallback;
+
+  const violations = Array.isArray(data.violations) ? data.violations : [];
+  if (violations.length === 0) {
+    return detail;
+  }
+
+  const lines = violations.map((raw) => {
+    if (typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
+      const v = raw as Record<string, unknown>;
+      const field =
+        typeof v.field === "string"
+          ? v.field
+          : typeof v.pointer === "string"
+            ? v.pointer
+            : "field";
+      const msg =
+        typeof v.message === "string"
+          ? v.message
+          : typeof v.defaultMessage === "string"
+            ? v.defaultMessage
+            : JSON.stringify(v);
+      return `• ${field}: ${msg}`;
+    }
+    return `• ${String(raw)}`;
+  });
+
+  return `${detail}\n\nField errors:\n${lines.join("\n")}`;
+}
 
 // ─── Tiny Stat Card ──────────────────────────────────────────────────────────
 function StatCard({
@@ -96,6 +199,12 @@ function AdminPageContent() {
           clearClientAdminSession();
           return;
         }
+        const rawLastSeen = readStoredFeedbackLastSeenMs();
+        if (rawLastSeen !== null) {
+          feedbackLastSeenRef.current = rawLastSeen;
+          setFeedbackLastSeenMs(rawLastSeen);
+          setFeedbackVisitSeenAtMs(rawLastSeen);
+        }
         const raw = localStorage.getItem(ADMIN_SESSION_STORAGE_KEY);
         if (!raw) return;
         const parsed: unknown = JSON.parse(raw);
@@ -122,39 +231,51 @@ function AdminPageContent() {
   }, [isSessionExpiredParam]);
 
   // ── Navigation ────────────────────────────────────────────────────────────
-  type Tab = "dashboard" | "orders" | "products" | "payments" | "customers" | "kitchens" | "users";
+  type Tab = "dashboard" | "orders" | "products" | "payments" | "customers" | "kitchens" | "riders" | "feedback" | "users";
   const [activeTab, setActiveTab] = useState<Tab>("dashboard");
+  const activeTabRef = useRef<Tab>("dashboard");
 
   // ── Data ──────────────────────────────────────────────────────────────────
   const [orders, setOrders] = useState<Order[]>([]);
   const [presets, setPresets] = useState<PresetMeal[]>([]);
+  const [optionGroups, setOptionGroups] = useState<AdminOptionGroup[]>([]);
   const [versions, setVersions] = useState<PresetVersionHistory[]>([]);
-  const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [metrics, setMetrics] = useState<any>(null);
+
+  // ── Customer Feedback & Unread Notification State ─────────────────────────
+  const [feedbackItems, setFeedbackItems] = useState<FeedbackItem[]>([]);
+  const [feedbackTotalElements, setFeedbackTotalElements] = useState(0);
+  const [feedbackTotalPages, setFeedbackTotalPages] = useState(0);
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [feedbackLastSeenMs, setFeedbackLastSeenMs] = useState<number | null>(null);
+  const feedbackLastSeenRef = useRef<number | null>(null);
+  const [feedbackVisitSeenAtMs, setFeedbackVisitSeenAtMs] = useState<number | null>(null);
+  const [feedbackBannerDismissed, setFeedbackBannerDismissed] = useState(false);
 
   // ── Orders UI ─────────────────────────────────────────────────────────────
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [orderSearch, setOrderSearch] = useState("");
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-  const [riderName, setRiderName] = useState("");
-  const [riderPhone, setRiderPhone] = useState("");
 
   // ── Products UI ───────────────────────────────────────────────────────────
   const [productDrawer, setProductDrawer] = useState<
     "closed" | "create" | "edit"
   >("closed");
   const [editingPreset, setEditingPreset] = useState<Partial<PresetMeal>>({});
+  const [draftOptionGroups, setDraftOptionGroups] = useState<AdminOptionGroup[]>([]);
+  const [productError, setProductError] = useState<string | null>(null);
   const [componentsRaw, setComponentsRaw] = useState(""); // raw string while typing
   const [productSearch, setProductSearch] = useState("");
   const [productSaving, setProductSaving] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
 
-  // ── Refund modal ──────────────────────────────────────────────────────────
-  const [refundTarget, setRefundTarget] = useState<string | null>(null);
-  const [refundAmount, setRefundAmount] = useState("");
-  const [refundReason, setRefundReason] = useState("Admin customer resolution");
-  const [refundLoading, setRefundLoading] = useState(false);
+  // ── Refunds & Payments Portal Sync ────────────────────────────────────────
+  const [refundModalTarget, setRefundModalTarget] =
+    useState<AdminRefundModalTarget | null>(null);
+  const [paymentsRefreshSignal, setPaymentsRefreshSignal] = useState(0);
+  const [refundNotice, setRefundNotice] = useState<string | null>(null);
 
   // ── Kitchens UI ───────────────────────────────────────────────────────────
   const [kitchens, setKitchens] = useState<Kitchen[]>([]);
@@ -234,6 +355,13 @@ function AdminPageContent() {
       await logoutAdminSession();
       setLoggedIn(false);
       setAdminUser(null);
+      activeTabRef.current = "dashboard";
+      setActiveTab("dashboard");
+      setFeedbackItems([]);
+      setFeedbackTotalElements(0);
+      setFeedbackTotalPages(0);
+      setFeedbackError(null);
+      setFeedbackBannerDismissed(false);
       router.replace("/mshsuper");
     } finally {
       setSigningOut(false);
@@ -257,11 +385,142 @@ function AdminPageContent() {
   function fetchAll() {
     fetchOrders();
     fetchCatalog();
-    fetchPayments();
     fetchCustomers();
     fetchDashboard();
     fetchKitchens();
     fetchOpsUsers();
+    void fetchFeedbackSummary();
+    setPaymentsRefreshSignal((n) => n + 1);
+  }
+
+  /**
+   * Fetches page 0 of customer feedback once on `/mshsuper` login/boot (no
+   * background polling) so the Feedback tab badge and alert banner stay accurate.
+   */
+  async function fetchFeedbackSummary() {
+    setFeedbackLoading(true);
+    setFeedbackError(null);
+    try {
+      const res = await adminFetch(
+        "/api/admin/feedback?page=0&size=20&sort=createdAt,desc"
+      );
+      const data: unknown = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const problem =
+          typeof data === "object" && data !== null && !Array.isArray(data)
+            ? (data as { code?: string; detail?: string; message?: string; title?: string })
+            : null;
+        setFeedbackError(
+          resolveErrorMessage(problem, "Unable to load customer feedback.")
+        );
+        return;
+      }
+
+      const payload =
+        typeof data === "object" && data !== null && !Array.isArray(data)
+          ? (data as Partial<FeedbackPageResponse>)
+          : {};
+      const items = Array.isArray(payload.items) ? payload.items : [];
+      setFeedbackItems(items);
+      setFeedbackTotalElements(
+        typeof payload.totalElements === "number"
+          ? payload.totalElements
+          : items.length
+      );
+      setFeedbackTotalPages(
+        typeof payload.totalPages === "number"
+          ? payload.totalPages
+          : items.length > 0
+            ? 1
+            : 0
+      );
+      setFeedbackBannerDismissed(false);
+
+      if (activeTabRef.current === "feedback") {
+        const newestIso = getNewestFeedbackIso(items);
+        if (newestIso) {
+          const previous = feedbackLastSeenRef.current;
+          const parsed = writeStoredFeedbackLastSeenIso(newestIso);
+          if (parsed !== null) {
+            const effectiveMs = previous !== null ? Math.max(previous, parsed) : parsed;
+            feedbackLastSeenRef.current = effectiveMs;
+            setFeedbackVisitSeenAtMs(previous);
+            setFeedbackLastSeenMs(effectiveMs);
+          }
+        }
+      }
+    } catch {
+      setFeedbackError("Network error while loading customer feedback.");
+    } finally {
+      setFeedbackLoading(false);
+    }
+  }
+
+  const markFeedbackSeen = useCallback(
+    (newestIso?: string | null, keepVisitHighlights = false) => {
+      const targetIso =
+        newestIso ||
+        getNewestFeedbackIso(feedbackItems) ||
+        FEEDBACK_EPOCH_ISO;
+      const previous = feedbackLastSeenMs;
+      const updated = writeStoredFeedbackLastSeenIso(targetIso);
+      const effectiveMs =
+        updated !== null
+          ? previous !== null
+            ? Math.max(previous, updated)
+            : updated
+          : previous;
+
+      if (keepVisitHighlights) {
+        setFeedbackVisitSeenAtMs(previous);
+      } else {
+        setFeedbackVisitSeenAtMs(effectiveMs);
+      }
+      if (effectiveMs !== null) {
+        feedbackLastSeenRef.current = effectiveMs;
+        setFeedbackLastSeenMs(effectiveMs);
+      }
+      setFeedbackBannerDismissed(true);
+    },
+    [feedbackItems, feedbackLastSeenMs]
+  );
+
+  const handleLatestFeedbackSync = useCallback(
+    (payload: {
+      items: FeedbackItem[];
+      totalElements: number;
+      totalPages: number;
+    }) => {
+      setFeedbackItems(payload.items);
+      setFeedbackTotalElements(payload.totalElements);
+      setFeedbackTotalPages(payload.totalPages);
+      setFeedbackError(null);
+
+      // Advance visit watermark only when genuinely newer feedback arrives so toggling
+      // category filters back to All does not prematurely clear current-visit "New" pills.
+      const newestIso = getNewestFeedbackIso(payload.items);
+      if (newestIso) {
+        const previous = feedbackLastSeenRef.current;
+        const parsed = Date.parse(newestIso);
+        if (Number.isFinite(parsed) && (previous === null || parsed > previous)) {
+          const written = writeStoredFeedbackLastSeenIso(newestIso);
+          if (written !== null) {
+            feedbackLastSeenRef.current = written;
+            setFeedbackVisitSeenAtMs(previous);
+            setFeedbackLastSeenMs(written);
+          }
+        }
+      }
+    },
+    []
+  );
+
+  function handleSelectTab(nextTab: Tab) {
+    activeTabRef.current = nextTab;
+    if (nextTab === "feedback") {
+      markFeedbackSeen(getNewestFeedbackIso(feedbackItems), true);
+    }
+    setActiveTab(nextTab);
   }
 
   async function fetchOrders() {
@@ -275,15 +534,9 @@ function AdminPageContent() {
     const res = await adminFetch("/api/admin/catalog").catch(() => null);
     if (!res) return;
     const data = await res.json().catch(() => ({}));
-    if (data.presets) setPresets(data.presets);
-    if (data.versions) setVersions(data.versions);
-  }
-
-  async function fetchPayments() {
-    const res = await adminFetch("/api/admin/payments").catch(() => null);
-    if (!res) return;
-    const data = await res.json().catch(() => ({}));
-    if (data.payments) setPayments(data.payments);
+    if (Array.isArray(data.presets)) setPresets(data.presets);
+    if (Array.isArray(data.optionGroups)) setOptionGroups(data.optionGroups);
+    if (Array.isArray(data.versions)) setVersions(data.versions);
   }
 
   async function fetchCustomers() {
@@ -350,58 +603,28 @@ function AdminPageContent() {
     }
   }
 
-  async function handleAssignRider(orderId: string) {
-    if (!riderName || !riderPhone) {
-      alert("Enter rider name and phone before assigning.");
-      return;
-    }
-    const res = await adminFetch(`/api/admin/orders/${orderId}/assign-rider`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ riderName, riderPhone }),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      fetchOrders();
-      setSelectedOrder(data.order);
-      setRiderName("");
-      setRiderPhone("");
-    } else {
-      alert(data.detail || "Assign rider failed");
-    }
-  }
-
-  // ────────────────────────────────────────────────────────────────────────
-  // Refund
-  // ────────────────────────────────────────────────────────────────────────
-  async function handleRefund() {
-    if (!refundTarget) return;
-    setRefundLoading(true);
-    const res = await adminFetch(`/api/admin/payments/${refundTarget}/refund`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        amountKobo: refundAmount ? Number(refundAmount) : undefined,
-        reason: refundReason,
-      }),
-    });
-    const data = await res.json();
-    setRefundLoading(false);
-    if (res.ok) {
-      fetchOrders();
-      fetchPayments();
-      fetchDashboard();
-      setRefundTarget(null);
-      setRefundAmount("");
-      setRefundReason("Admin customer resolution");
-    } else {
-      alert(data.detail || "Refund failed");
-    }
+  function handleRefundSuccess(refund: AdminRefundRecord) {
+    setRefundModalTarget(null);
+    setRefundNotice(
+      `Refund #${refund.id} for order #${refund.orderCode} (${formatMinorCurrency(
+        refund.amount,
+        refund.currency
+      )} · ${refund.status}) recorded.`
+    );
+    fetchOrders();
+    fetchDashboard();
+    setPaymentsRefreshSignal((n) => n + 1);
   }
 
   // ────────────────────────────────────────────────────────────────────────
   // Product (Catalog) CRUD
   // ────────────────────────────────────────────────────────────────────────
+  function closeProductDrawer() {
+    if (productSaving) return;
+    setProductError(null);
+    setProductDrawer("closed");
+  }
+
   function openCreateProduct() {
     setEditingPreset({
       name: "",
@@ -411,49 +634,162 @@ function AdminPageContent() {
       imageUrl: "",
       isAvailable: true,
       extras: [],
+      optionGroupIds: [],
     });
     setComponentsRaw("");
+    setDraftOptionGroups(cloneAdminOptionGroups(optionGroups));
+    setProductError(null);
     setProductDrawer("create");
   }
 
   function openEditProduct(preset: PresetMeal) {
-    setEditingPreset({ ...preset });
+    setEditingPreset({
+      ...preset,
+      extras: (preset.extras || []).map((ex) => ({ ...ex })),
+      optionGroupIds: [...(preset.optionGroupIds || [])],
+    });
     setComponentsRaw(preset.components?.join(", ") || "");
+    setDraftOptionGroups(cloneAdminOptionGroups(optionGroups));
+    setProductError(null);
     setProductDrawer("edit");
   }
 
   async function handleSaveProduct(e: React.FormEvent) {
     e.preventDefault();
+    if (productSaving) return;
+    setProductError(null);
+
     if (!editingPreset.name?.trim()) {
-      alert("Product name is required.");
+      setProductError("Product name is required.");
       return;
     }
+
+    const selectedGroupIds = Array.isArray(editingPreset.optionGroupIds)
+      ? editingPreset.optionGroupIds
+      : [];
+    const groupValidationError = validateSelectedOptionGroups(
+      draftOptionGroups,
+      selectedGroupIds
+    );
+    if (groupValidationError) {
+      setProductError(groupValidationError);
+      return;
+    }
+
+    // Only submit non-archived groups that remain ticked for this product;
+    // any edits to unticked groups are ignored cleanly on save.
+    const selectedSet = new Set(selectedGroupIds);
+    const activeGroupIdsSet = new Set(draftOptionGroups.map((g) => g.id));
+    const cleanOptionGroupIds = selectedGroupIds.filter(
+      (id) => !id.startsWith(DRAFT_GROUP_ID_PREFIX) || activeGroupIdsSet.has(id)
+    );
+    const optionGroupsToSave = draftOptionGroups
+      .filter((group) => selectedSet.has(group.id) && !group.archived)
+      .map((group) => ({
+        ...group,
+        name: group.name.trim(),
+        options: group.options.map((opt) => ({
+          ...opt,
+          name: opt.name.trim(),
+        })),
+      }));
+
     // Flush the raw components string in case the field was never blurred
-    const finalComponents = componentsRaw.split(",").map((s) => s.trim()).filter(Boolean);
-    const presetToSave = { ...editingPreset, components: finalComponents };
+    const finalComponents = componentsRaw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const presetToSave = {
+      ...editingPreset,
+      components: finalComponents,
+      optionGroupIds: cleanOptionGroupIds,
+      optionGroups: optionGroupsToSave,
+    };
+
     setProductSaving(true);
     const isEdit = productDrawer === "edit" && !!editingPreset.id;
-    const res = await adminFetch("/api/admin/catalog", {
-      method: isEdit ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(isEdit
-        ? { type: "preset", id: editingPreset.id, ...presetToSave }
-        : { type: "preset", ...presetToSave }
-      ),
-    });
-    const data = await res.json();
-    setProductSaving(false);
-    if (res.ok) {
-      fetchCatalog();
-      setProductDrawer("closed");
-    } else {
-      console.error('[handleSaveProduct] full error response:', JSON.stringify(data, null, 2));
-      const violationText = Array.isArray(data.violations)
-        ? '\n\nField errors:\n' + data.violations.map((v: any) =>
-            `• ${v?.field || v?.pointer || 'unknown'}: ${v?.message || v?.defaultMessage || JSON.stringify(v)}`
-          ).join('\n')
-        : '';
-      alert((data.detail || (isEdit ? "Failed to update product" : "Failed to create product")) + violationText);
+    try {
+      const res = await adminFetch("/api/admin/catalog", {
+        method: isEdit ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          isEdit
+            ? { type: "preset", id: editingPreset.id, ...presetToSave }
+            : { type: "preset", ...presetToSave }
+        ),
+      });
+      const data: unknown = await res.json().catch(() => ({}));
+      const payload =
+        typeof data === "object" && data !== null && !Array.isArray(data)
+          ? (data as Record<string, unknown>)
+          : {};
+
+      if (res.ok) {
+        await fetchCatalog();
+        setProductError(null);
+        setProductDrawer("closed");
+        return;
+      }
+
+      // If option groups were created/updated before the preset save failed,
+      // sync persisted IDs into draft & catalog state so retrying Save never re-POSTs new groups.
+      const savedGroupsRaw = Array.isArray(payload.savedOptionGroups)
+        ? (payload.savedOptionGroups as AdminOptionGroup[])
+        : [];
+      const idMappingRaw =
+        typeof payload.idMapping === "object" &&
+        payload.idMapping !== null &&
+        !Array.isArray(payload.idMapping)
+          ? (payload.idMapping as Record<string, string>)
+          : null;
+
+      if (savedGroupsRaw.length > 0 && idMappingRaw) {
+        const savedById = new Map<string, AdminOptionGroup>();
+        for (const sg of savedGroupsRaw) {
+          savedById.set(sg.id, sg);
+        }
+
+        setOptionGroups((prev) => {
+          const next = prev.map((group) => {
+            const persisted = savedById.get(group.id);
+            return persisted ? cloneAdminOptionGroups([persisted])[0] : group;
+          });
+          const knownIds = new Set(next.map((g) => g.id));
+          for (const sg of savedGroupsRaw) {
+            if (!knownIds.has(sg.id)) {
+              next.push(cloneAdminOptionGroups([sg])[0]);
+            }
+          }
+          return next;
+        });
+
+        setDraftOptionGroups((prev) =>
+          prev.map((group) => {
+            const persistedId = idMappingRaw[group.id] ?? group.id;
+            const persisted = savedById.get(persistedId);
+            return persisted ? cloneAdminOptionGroups([persisted])[0] : group;
+          })
+        );
+        setEditingPreset((prev) => ({
+          ...prev,
+          optionGroupIds: (prev.optionGroupIds || []).map(
+            (gid) => idMappingRaw[gid] ?? gid
+          ),
+        }));
+        void fetchCatalog();
+      }
+
+      console.error("[handleSaveProduct] full error response:", JSON.stringify(payload, null, 2));
+      setProductError(
+        formatProductSaveError(
+          payload,
+          isEdit ? "Failed to update product" : "Failed to create product"
+        )
+      );
+    } catch {
+      setProductError("Network error while saving product. Please try again.");
+    } finally {
+      setProductSaving(false);
     }
   }
 
@@ -698,13 +1034,32 @@ function AdminPageContent() {
   // MAIN DASHBOARD
   // ────────────────────────────────────────────────────────────────────────
 
-  const TABS: { id: Tab; icon: string; label: string; badge?: number }[] = [
+  const unreadFeedbackItems = feedbackItems.filter((item) => {
+    if (feedbackLastSeenMs === null) return true;
+    const ms = Date.parse(item.createdAt);
+    return Number.isFinite(ms) && ms > feedbackLastSeenMs;
+  });
+  const unreadFeedbackCount = unreadFeedbackItems.length;
+  const unreadComplaintsCount = unreadFeedbackItems.filter(
+    (item) => item.category === "COMPLAINT"
+  ).length;
+  const feedbackBadge: number | string | undefined =
+    unreadFeedbackCount === 0
+      ? undefined
+      : unreadFeedbackCount >= feedbackItems.length &&
+          feedbackTotalElements > feedbackItems.length
+        ? `${unreadFeedbackCount}+`
+        : unreadFeedbackCount;
+
+  const TABS: { id: Tab; icon: string; label: string; badge?: number | string }[] = [
     { id: "dashboard", icon: "📊", label: "Dashboard" },
     { id: "orders", icon: "📦", label: "Orders", badge: orders.filter((o) => o.status === "PAID" || o.status === "CONFIRMED").length || undefined },
     { id: "products", icon: "🍳", label: "Products" },
     { id: "payments", icon: "💳", label: "Payments" },
     { id: "customers", icon: "👥", label: "Customers" },
     { id: "kitchens", icon: "🏪", label: "Kitchens" },
+    { id: "riders", icon: "🛵", label: "Riders" },
+    { id: "feedback", icon: "💬", label: "Feedback", badge: feedbackBadge },
     { id: "users", icon: "🔑", label: "Users" },
   ];
 
@@ -729,7 +1084,7 @@ function AdminPageContent() {
             {TABS.map((t) => (
               <button
                 key={t.id}
-                onClick={() => setActiveTab(t.id)}
+                onClick={() => handleSelectTab(t.id)}
                 className={`relative px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
                   activeTab === t.id
                     ? "bg-amber-500 text-slate-950 shadow-md shadow-amber-500/25"
@@ -739,7 +1094,7 @@ function AdminPageContent() {
                 <span>{t.icon}</span>
                 <span>{t.label}</span>
                 {t.badge ? (
-                  <span className="w-4 h-4 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center">
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center">
                     {t.badge}
                   </span>
                 ) : null}
@@ -768,7 +1123,7 @@ function AdminPageContent() {
           {TABS.map((t) => (
             <button
               key={t.id}
-              onClick={() => setActiveTab(t.id)}
+              onClick={() => handleSelectTab(t.id)}
               className={`relative px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1 shrink-0 ${
                 activeTab === t.id
                   ? "bg-amber-500 text-slate-950"
@@ -778,7 +1133,7 @@ function AdminPageContent() {
               <span>{t.icon}</span>
               <span>{t.label}</span>
               {t.badge ? (
-                <span className="w-4 h-4 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center">
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center">
                   {t.badge}
                 </span>
               ) : null}
@@ -789,6 +1144,92 @@ function AdminPageContent() {
 
       {/* ── Page Content ─────────────────────────────────────────────────── */}
       <main className="max-w-screen-xl mx-auto px-4 sm:px-6 py-8 pb-16">
+        {/* Dismissible Customer Feedback Arrival Banner */}
+        {activeTab !== "feedback" &&
+          unreadFeedbackCount > 0 &&
+          !feedbackBannerDismissed && (
+            <div
+              role="status"
+              aria-live="polite"
+              className={`mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-xs ${
+                unreadComplaintsCount > 0
+                  ? "bg-red-500/10 border-red-500/35 text-red-100"
+                  : "bg-amber-500/10 border-amber-500/30 text-amber-100"
+              }`}
+            >
+              <div className="space-y-0.5">
+                <p className="font-black text-sm text-white">
+                  {feedbackBadge ?? unreadFeedbackCount} unseen customer feedback submission
+                  {unreadFeedbackCount !== 1 || typeof feedbackBadge === "string"
+                    ? "s"
+                    : ""}
+                  {unreadComplaintsCount > 0
+                    ? ` (${unreadComplaintsCount}${typeof feedbackBadge === "string" && unreadComplaintsCount >= feedbackItems.length ? "+" : ""} complaint${unreadComplaintsCount !== 1 ? "s" : ""})`
+                    : ""}
+                </p>
+                <p className="text-xs opacity-85">
+                  {unreadComplaintsCount > 0
+                    ? "Urgent customer complaints are waiting for review in the Feedback inbox."
+                    : "New customer enquiries, suggestions, or compliments have arrived."}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab("feedback")}
+                  className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition-colors"
+                >
+                  View Feedback
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    markFeedbackSeen(getNewestFeedbackIso(feedbackItems))
+                  }
+                  className="px-3 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold text-xs transition-colors"
+                >
+                  Mark all seen
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFeedbackBannerDismissed(true)}
+                  aria-label="Dismiss feedback notification"
+                  className="px-2 py-1.5 rounded-lg text-slate-300 hover:text-white transition-colors"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          )}
+
+        {refundNotice && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-100"
+          >
+            <span className="font-semibold">{refundNotice}</span>
+            <div className="flex items-center gap-2 shrink-0">
+              {activeTab !== "payments" && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab("payments")}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 font-bold text-emerald-100"
+                >
+                  Open Payments
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setRefundNotice(null)}
+                aria-label="Dismiss refund notice"
+                className="px-2 py-1 rounded-lg text-emerald-300 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* ══════════════════════════════════════════════════════════════════
             TAB: DASHBOARD
@@ -837,7 +1278,7 @@ function AdminPageContent() {
               <div className="p-5 border-b border-slate-800 flex items-center justify-between">
                 <h2 className="font-bold text-white text-sm">Recent Orders</h2>
                 <button
-                  onClick={() => setActiveTab("orders")}
+                  onClick={() => handleSelectTab("orders")}
                   className="text-xs text-amber-400 hover:text-amber-300 font-semibold transition-colors"
                 >
                   View all →
@@ -968,7 +1409,9 @@ function AdminPageContent() {
                           >
                             <td className="px-4 py-3 font-mono font-bold text-amber-400">#{o.code}</td>
                             <td className="px-4 py-3 text-slate-300 font-mono">{o.phone}</td>
-                            <td className="px-4 py-3 font-bold text-white">{formatNGN(o.totalKobo)}</td>
+                            <td className="px-4 py-3 font-bold text-white">
+                              {o.totalFormatted || formatMinorCurrency(o.totalKobo, o.currency)}
+                            </td>
                             <td className="px-4 py-3">
                               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusBadge(o.status)}`}>
                                 {o.status.replace(/_/g, " ")}
@@ -993,6 +1436,11 @@ function AdminPageContent() {
                         <span className="font-mono font-black text-amber-400 text-lg">
                           #{selectedOrder.code}
                         </span>
+                        {selectedOrder.customerName && (
+                          <p className="text-xs font-bold text-white mt-0.5">
+                            {selectedOrder.customerName}
+                          </p>
+                        )}
                         <p className="text-xs text-slate-400 mt-0.5 font-mono">{selectedOrder.phone}</p>
                       </div>
                       <div className="flex items-center gap-2">
@@ -1016,34 +1464,96 @@ function AdminPageContent() {
                           <p className="text-slate-400">📍 {selectedOrder.location.landmark}</p>
                         )}
                         {selectedOrder.note && (
-                          <p className="text-amber-400 italic">💬 "{selectedOrder.note}"</p>
+                          <p className="text-amber-400 italic">💬 &quot;{selectedOrder.note}&quot;</p>
                         )}
-                        <p className="font-bold text-white mt-1">{formatNGN(selectedOrder.totalKobo)}</p>
+                        <p className="font-bold text-white mt-1">
+                          {selectedOrder.totalFormatted ||
+                            formatMinorCurrency(
+                              selectedOrder.totalKobo,
+                              selectedOrder.currency
+                            )}
+                        </p>
                       </div>
 
-                      {/* Assign rider */}
-                      <div className="space-y-2">
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Assign Rider</p>
-                        <input
-                          type="text"
-                          placeholder="Rider Name"
-                          value={riderName}
-                          onChange={(e) => setRiderName(e.target.value)}
-                          className="w-full text-xs bg-slate-800 border border-slate-700 focus:border-amber-500 rounded-lg px-3 py-2 text-slate-100 outline-none"
-                        />
-                        <input
-                          type="tel"
-                          placeholder="Rider Phone"
-                          value={riderPhone}
-                          onChange={(e) => setRiderPhone(e.target.value)}
-                          className="w-full text-xs bg-slate-800 border border-slate-700 focus:border-amber-500 rounded-lg px-3 py-2 text-slate-100 font-mono outline-none"
-                        />
-                        <button
-                          onClick={() => handleAssignRider(selectedOrder.id)}
-                          className="w-full py-2 bg-slate-700 hover:bg-slate-600 text-amber-400 text-xs font-bold rounded-lg border border-slate-600 transition-colors"
-                        >
-                          Assign / Update Rider
-                        </button>
+                      {/* Order Items & Preparation Options */}
+                      {selectedOrder.items && selectedOrder.items.length > 0 && (
+                        <div className="rounded-xl bg-slate-800/60 border border-slate-700/80 p-3.5 space-y-2.5 text-xs">
+                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                            Order Items ({selectedOrder.items.length})
+                          </p>
+                          <div className="space-y-2">
+                            {selectedOrder.items.map((item, idx) => (
+                              <div
+                                key={`${item.presetId}-${idx}`}
+                                className="rounded-lg bg-slate-900/70 border border-slate-700/70 p-2.5 space-y-1.5"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <p className="font-bold text-white">
+                                    <span className="font-mono text-amber-400 mr-1">
+                                      {item.qty}×
+                                    </span>
+                                    {item.presetName}
+                                  </p>
+                                  <span className="font-mono font-bold text-slate-300 shrink-0">
+                                    {formatMinorCurrency(
+                                      item.totalKobo || 0,
+                                      selectedOrder.currency
+                                    )}
+                                  </span>
+                                </div>
+                                {item.options && item.options.length > 0 && (
+                                  <div className="flex flex-wrap gap-1">
+                                    {item.options.map((opt, optIdx) => (
+                                      <span
+                                        key={`${opt.groupId}-${opt.optionId}-${optIdx}`}
+                                        className="inline-flex items-center rounded-md bg-emerald-500/15 border border-emerald-500/35 px-1.5 py-0.5 text-[10px] font-bold text-emerald-200"
+                                      >
+                                        <span className="text-emerald-400/90 font-semibold mr-1">
+                                          {opt.groupName}:
+                                        </span>
+                                        <span>{opt.optionName}</span>
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                                {item.extras && item.extras.length > 0 && (
+                                  <ul className="pl-2.5 border-l border-amber-500/35 space-y-0.5 text-[11px] text-slate-300">
+                                    {item.extras.map((ex, exIdx) => (
+                                      <li key={`${ex.extraId}-${exIdx}`}>
+                                        + {ex.name}
+                                        {ex.quantity && ex.quantity > 1
+                                          ? ` × ${ex.quantity}`
+                                          : ""}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Rider Dispatch Info (riders self-claim from the Rider Pool) */}
+                      <div className="rounded-xl bg-slate-800/60 border border-slate-700/80 p-3.5 space-y-1 text-xs">
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                          Rider Dispatch
+                        </p>
+                        {selectedOrder.rider?.name ? (
+                          <p className="text-slate-200 font-semibold">
+                            {selectedOrder.rider.name}
+                            {selectedOrder.rider.phone ? (
+                              <span className="font-mono text-slate-400 font-normal ml-1.5">
+                                ({selectedOrder.rider.phone})
+                              </span>
+                            ) : null}
+                          </p>
+                        ) : null}
+                        <p className="text-slate-400 leading-relaxed">
+                          Riders claim prepared orders directly from the Rider Pool and mark{" "}
+                          <span className="text-slate-200 font-semibold">OUT FOR DELIVERY</span>{" "}
+                          upon dispatch.
+                        </p>
                       </div>
 
                       {/* Status transitions */}
@@ -1062,13 +1572,30 @@ function AdminPageContent() {
                         </div>
                       </div>
 
-                      {/* Refund */}
-                      <button
-                        onClick={() => setRefundTarget(selectedOrder.id)}
-                        className="w-full py-2.5 text-xs font-bold rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/25 transition-colors"
-                      >
-                        💳 Trigger Refund
-                      </button>
+                      {/* Refund (CONFIRMED, PREPARING, or CANCELLED retry per RefundPolicy) */}
+                      <div className="space-y-1.5">
+                        <button
+                          type="button"
+                          disabled={!isAdminRefundableOrderStatus(selectedOrder.status)}
+                          onClick={() =>
+                            setRefundModalTarget({
+                              orderId: selectedOrder.id,
+                              orderCode: selectedOrder.code,
+                              currency: selectedOrder.currency || "NGN",
+                              totalMinor: selectedOrder.totalKobo,
+                              status: selectedOrder.status,
+                            })
+                          }
+                          className="w-full py-2.5 text-xs font-bold rounded-xl bg-red-500/10 hover:bg-red-500/20 disabled:opacity-40 disabled:cursor-not-allowed text-red-400 border border-red-500/25 transition-colors"
+                        >
+                          💳 Issue Refund
+                        </button>
+                        {!isAdminRefundableOrderStatus(selectedOrder.status) && (
+                          <p className="text-[10px] text-slate-500 leading-relaxed text-center">
+                            Admin refunds apply to CONFIRMED, PREPARING, or CANCELLED orders only.
+                          </p>
+                        )}
+                      </div>
                     </div>
                   </div>
                 ) : (
@@ -1199,10 +1726,20 @@ function AdminPageContent() {
                         </div>
                       )}
 
-                      {/* Extras count */}
-                      {preset.extras && preset.extras.length > 0 && (
+                      {/* Extras & preparation option groups count */}
+                      {((preset.extras && preset.extras.length > 0) ||
+                        (preset.optionGroupIds && preset.optionGroupIds.length > 0)) && (
                         <p className="text-[11px] text-slate-500">
-                          {preset.extras.length} extra{preset.extras.length !== 1 ? "s" : ""} available
+                          {[
+                            preset.extras && preset.extras.length > 0
+                              ? `${preset.extras.length} extra${preset.extras.length !== 1 ? "s" : ""}`
+                              : null,
+                            preset.optionGroupIds && preset.optionGroupIds.length > 0
+                              ? `${preset.optionGroupIds.length} prep group${preset.optionGroupIds.length !== 1 ? "s" : ""}`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
                         </p>
                       )}
                     </div>
@@ -1272,66 +1809,13 @@ function AdminPageContent() {
             TAB: PAYMENTS
         ══════════════════════════════════════════════════════════════════ */}
         {activeTab === "payments" && (
-          <div className="space-y-6">
-            <div>
-              <h1 className="text-2xl font-black text-white">Payments</h1>
-              <p className="text-sm text-slate-400 mt-1">Flutterwave transaction records & refunds</p>
-            </div>
-
-            <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-800">
-                    <tr className="text-[10px] uppercase tracking-wider text-slate-500">
-                      <th className="px-4 py-3 font-semibold">Tx Ref</th>
-                      <th className="px-4 py-3 font-semibold">Order</th>
-                      <th className="px-4 py-3 font-semibold">Phone</th>
-                      <th className="px-4 py-3 font-semibold">Amount</th>
-                      <th className="px-4 py-3 font-semibold">Status</th>
-                      <th className="px-4 py-3 font-semibold">Date</th>
-                      <th className="px-4 py-3 font-semibold">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/60">
-                    {payments.length === 0 ? (
-                      <tr>
-                        <td colSpan={7} className="px-4 py-10 text-center text-slate-500 italic">
-                          No payment records found.
-                        </td>
-                      </tr>
-                    ) : (
-                      payments.map((p) => (
-                        <tr key={p.id} className="hover:bg-slate-800/40 transition-colors">
-                          <td className="px-4 py-3 font-mono text-slate-300 text-[11px]">{p.txRef}</td>
-                          <td className="px-4 py-3 font-mono font-bold text-amber-400">#{p.orderCode}</td>
-                          <td className="px-4 py-3 text-slate-300 font-mono">{p.customerPhone}</td>
-                          <td className="px-4 py-3 font-bold text-white">{formatNGN(p.amountKobo)}</td>
-                          <td className="px-4 py-3">
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusBadge(p.status)}`}>
-                              {p.status}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-slate-500 text-[10px]">
-                            {new Date(p.createdAt).toLocaleDateString()}
-                          </td>
-                          <td className="px-4 py-3">
-                            {p.status !== "REFUNDED" && (
-                              <button
-                                onClick={() => setRefundTarget(p.orderCode)}
-                                className="text-red-400 hover:text-red-300 font-semibold transition-colors"
-                              >
-                                Refund
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
+          <PaymentsSection
+            refreshSignal={paymentsRefreshSignal}
+            onOpenRefundModal={(target) => {
+              setRefundNotice(null);
+              setRefundModalTarget(target);
+            }}
+          />
         )}
 
         {/* ══════════════════════════════════════════════════════════════════
@@ -1417,6 +1901,29 @@ function AdminPageContent() {
             />
             <DeliveryFeeRulesSection kitchens={kitchens} />
           </div>
+        )}
+
+        {/* ══════════════════════════════════════════════════════════════════
+            TAB: RIDERS
+        ══════════════════════════════════════════════════════════════════ */}
+        {activeTab === "riders" && (
+          <RidersSection mode="super_admin" kitchens={kitchens} />
+        )}
+
+        {/* ══════════════════════════════════════════════════════════════════
+            TAB: FEEDBACK
+        ══════════════════════════════════════════════════════════════════ */}
+        {activeTab === "feedback" && (
+          <FeedbackSection
+            initialItems={feedbackItems}
+            initialTotalElements={feedbackTotalElements}
+            initialTotalPages={feedbackTotalPages}
+            initialError={feedbackError}
+            previousSeenAtMs={feedbackVisitSeenAtMs}
+            parentLoading={feedbackLoading}
+            onMarkAllSeen={(newestIso) => markFeedbackSeen(newestIso, false)}
+            onLatestSync={handleLatestFeedbackSync}
+          />
         )}
 
         {/* ══════════════════════════════════════════════════════════════════
@@ -1522,7 +2029,7 @@ function AdminPageContent() {
           {/* Backdrop */}
           <div
             className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm"
-            onClick={() => setProductDrawer("closed")}
+            onClick={closeProductDrawer}
           />
           {/* Drawer */}
           <div className="fixed inset-y-0 right-0 z-50 w-full max-w-lg bg-slate-900 border-l border-slate-800 shadow-2xl flex flex-col">
@@ -1539,15 +2046,17 @@ function AdminPageContent() {
                 </p>
               </div>
               <button
-                onClick={() => setProductDrawer("closed")}
-                className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 flex items-center justify-center text-sm transition-colors"
+                type="button"
+                disabled={productSaving}
+                onClick={closeProductDrawer}
+                className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-slate-400 flex items-center justify-center text-sm transition-colors"
               >
                 ✕
               </button>
             </div>
 
             {/* Drawer form */}
-            <form onSubmit={handleSaveProduct} className="flex-1 overflow-y-auto">
+            <form onSubmit={handleSaveProduct} noValidate className="flex-1 overflow-y-auto">
               <div className="p-6 space-y-5">
                 {/* Name */}
                 <div className="space-y-1.5">
@@ -1645,7 +2154,8 @@ function AdminPageContent() {
                         const file = e.target.files?.[0];
                         if (!file) return;
                         if (file.size > 5 * 1024 * 1024) {
-                          alert("Image must be under 5 MB.");
+                          setProductError("Image must be under 5 MB.");
+                          e.target.value = "";
                           return;
                         }
                         const reader = new FileReader();
@@ -1806,28 +2316,54 @@ function AdminPageContent() {
                     </div>
                   )}
                 </div>
+
+                {/* Preparation Options */}
+                <ProductOptionGroupsSection
+                  draftGroups={draftOptionGroups}
+                  selectedGroupIds={editingPreset.optionGroupIds || []}
+                  presets={presets}
+                  onChangeDraftGroups={setDraftOptionGroups}
+                  onChangeSelectedGroupIds={(nextIds) =>
+                    setEditingPreset((prev) => ({ ...prev, optionGroupIds: nextIds }))
+                  }
+                />
               </div>
 
               {/* Drawer footer */}
-              <div className="sticky bottom-0 bg-slate-900 border-t border-slate-800 px-6 py-4 flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setProductDrawer("closed")}
-                  className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm rounded-xl border border-slate-700 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={productSaving}
-                  className="flex-1 py-3 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-black text-sm rounded-xl shadow-lg shadow-amber-500/25 transition-all"
-                >
-                  {productSaving
-                    ? "Saving…"
-                    : productDrawer === "create"
-                    ? "Add Product"
-                    : "Save Changes"}
-                </button>
+              <div className="sticky bottom-0 bg-slate-900 border-t border-slate-800 px-6 py-4 space-y-3">
+                {productError && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-3 rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-xs text-red-300 whitespace-pre-line"
+                  >
+                    <AlertCircle
+                      className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <span className="leading-relaxed">{productError}</span>
+                  </div>
+                )}
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    disabled={productSaving}
+                    onClick={closeProductDrawer}
+                    className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-slate-200 font-bold text-sm rounded-xl border border-slate-700 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={productSaving}
+                    className="flex-1 py-3 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-black text-sm rounded-xl shadow-lg shadow-amber-500/25 transition-all"
+                  >
+                    {productSaving
+                      ? "Saving…"
+                      : productDrawer === "create"
+                      ? "Add Product"
+                      : "Save Changes"}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
@@ -2023,68 +2559,11 @@ function AdminPageContent() {
       {/* ══════════════════════════════════════════════════════════════════
           REFUND MODAL
       ══════════════════════════════════════════════════════════════════ */}
-      {refundTarget && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-sm shadow-2xl space-y-5">
-            <div>
-              <h3 className="font-black text-white text-lg">Process Refund</h3>
-              <p className="text-xs text-slate-400 mt-1">
-                Order / Payment ref: <span className="font-mono text-amber-400">{refundTarget}</span>
-              </p>
-            </div>
-
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
-                  Amount in Kobo (blank = full refund)
-                </label>
-                <input
-                  type="number"
-                  placeholder="Leave empty for full refund"
-                  value={refundAmount}
-                  onChange={(e) => setRefundAmount(e.target.value)}
-                  className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-red-500 focus:ring-2 focus:ring-red-500/15 rounded-xl px-4 py-3 text-slate-100 font-mono outline-none transition-all"
-                />
-                {refundAmount && (
-                  <p className="text-[11px] text-slate-500">= {formatNGN(Number(refundAmount))}</p>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
-                  Reason
-                </label>
-                <input
-                  type="text"
-                  value={refundReason}
-                  onChange={(e) => setRefundReason(e.target.value)}
-                  className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-red-500 focus:ring-2 focus:ring-red-500/15 rounded-xl px-4 py-3 text-slate-100 outline-none transition-all"
-                />
-              </div>
-            </div>
-
-            <div className="flex gap-3">
-              <button
-                onClick={() => {
-                  setRefundTarget(null);
-                  setRefundAmount("");
-                  setRefundReason("Admin customer resolution");
-                }}
-                className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm rounded-xl border border-slate-700 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleRefund}
-                disabled={refundLoading}
-                className="flex-1 py-3 bg-red-500 hover:bg-red-400 disabled:opacity-60 text-white font-black text-sm rounded-xl shadow-lg shadow-red-500/25 transition-all"
-              >
-                {refundLoading ? "Processing…" : "Issue Refund"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <AdminRefundModal
+        target={refundModalTarget}
+        onClose={() => setRefundModalTarget(null)}
+        onSuccess={handleRefundSuccess}
+      />
     </div>
   );
 }

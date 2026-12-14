@@ -1,6 +1,10 @@
 "use client";
 
+<<<<<<< HEAD
 import { useState, useEffect, useRef } from "react";
+=======
+import { useState, useEffect, useMemo, useRef } from "react";
+>>>>>>> 7cbf85a2f7f5d0ddfdb482327feda99ad88984d1
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
@@ -25,6 +29,10 @@ import {
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { resolveErrorMessage } from "@/lib/errorCodes";
+import {
+  formatPrepOptionsLabel,
+  toQuoteOptionPayload,
+} from "@/lib/prepOptions";
 import {
   getStoredCustomerSession,
   storeCustomerSession,
@@ -54,7 +62,7 @@ interface SavedLocationItem {
 
 interface Props {
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess?: () => void;
 }
 
 type AuthTab = "guest" | "login";
@@ -97,6 +105,7 @@ function Field({
   );
 }
 
+<<<<<<< HEAD
 function SummaryRow({
   icon: Icon,
   label,
@@ -126,10 +135,15 @@ function SummaryRow({
 }
 
 export default function CheckoutModal({ onClose, onSuccess }: Props) {
+=======
+export default function CheckoutModal({ onClose }: Props) {
+>>>>>>> 7cbf85a2f7f5d0ddfdb482327feda99ad88984d1
   const router = useRouter();
   const {
     cart,
     quote,
+    refreshQuote,
+    currency,
     formatPrice,
     lat,
     lng,
@@ -173,6 +187,45 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
 
   const [step, setStep] = useState<Step>("form");
   const [submitError, setSubmitError] = useState("");
+  const [pendingOrder, setPendingOrder] = useState<{
+    code: string;
+    phone: string;
+  } | null>(null);
+  const draftIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(
+    null,
+  );
+
+  // Hold a single Idempotency-Key across transient retries until cart, address, coords, currency, or quoteId change
+  const cartFingerprint = useMemo(() => {
+    return Object.entries(cart)
+      .filter(([, l]) => l.qty > 0)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, l]) => `${k}:${l.qty}`)
+      .join("|");
+  }, [cart]);
+
+  const draftFingerprint = useMemo(() => {
+    return `${cartFingerprint}::${lat}::${lng}::${address.trim()}::${quote?.quoteId || ""}::${currency}`;
+  }, [cartFingerprint, lat, lng, address, quote?.quoteId, currency]);
+
+  const lastCartFingerprintRef = useRef<string>(cartFingerprint);
+
+  useEffect(() => {
+    if (draftIdempotencyRef.current?.fingerprint !== draftFingerprint) {
+      const nextKey =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `idem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      draftIdempotencyRef.current = {
+        fingerprint: draftFingerprint,
+        key: nextKey,
+      };
+    }
+    if (lastCartFingerprintRef.current !== cartFingerprint) {
+      lastCartFingerprintRef.current = cartFingerprint;
+      queueMicrotask(() => setPendingOrder(null));
+    }
+  }, [draftFingerprint, cartFingerprint]);
 
   const isFormLocked = step === "submitting";
   const phoneDigits = phone.replace(/\D/g, "");
@@ -300,11 +353,63 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
     }
   }
 
+<<<<<<< HEAD
   /** Returns an error message for step 1, or "" when it's valid. */
   function validateDetails(): string {
     if (!name.trim()) return "Please enter your full name.";
     if (!phone.trim()) return "Please enter your phone number.";
     if (!phoneLooksValid) return "Please enter a valid phone number.";
+=======
+  /**
+   * Calls POST /api/payments/initialize for a created PENDING_PAYMENT order.
+   * Leaves cart intact on redirect so `/orders/[code]/status` handles `clearCart()`
+   * strictly after payment confirmation (preserving the cart on failures/expiry).
+   */
+  async function initiatePaymentForOrder(orderCode: string, customerPhone: string) {
+    setPendingOrder({ code: orderCode, phone: customerPhone });
+    setStep("submitting");
+    setSubmitError("");
+
+    try {
+      const payRes = await fetch("/api/payments/initialize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderCode }),
+      });
+      const payData = await payRes.json().catch(() => ({}));
+
+      if (payRes.ok && payData.checkoutUrl) {
+        window.location.href = payData.checkoutUrl;
+        return;
+      }
+
+      setSubmitError(
+        resolveErrorMessage(
+          payData,
+          `Order #${orderCode} was created, but payment could not be initialized. Please retry payment or track your order.`,
+        ),
+      );
+      setStep("form");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Network error";
+      setSubmitError(
+        `Order #${orderCode} was created, but payment setup failed (${msg}). Please retry payment or track your order.`,
+      );
+      setStep("form");
+    }
+  }
+
+  async function handlePlaceOrder() {
+    if (pendingOrder) {
+      await initiatePaymentForOrder(pendingOrder.code, pendingOrder.phone);
+      return;
+    }
+
+    if (!name.trim()) return setSubmitError("Please enter your full name.");
+    if (!phone.trim()) return setSubmitError("Please enter your phone number.");
+    if (!phoneLooksValid)
+      return setSubmitError("Please enter a valid phone number.");
+>>>>>>> 7cbf85a2f7f5d0ddfdb482327feda99ad88984d1
     if (!phoneConfirmed)
       return "Please confirm that riders can call you on this number.";
     if (!address.trim()) return "Please enter or select a delivery address.";
@@ -349,12 +454,29 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
       setLng(resolvedLng);
     }
 
-    const items = Object.entries(cart)
-      .filter(([_, l]) => l.qty > 0)
-      .map(([presetId, l]) => ({ presetId, qty: l.qty, extras: l.extras }));
+    const items = Object.values(cart)
+      .filter((l) => l.qty > 0)
+      .map((l) => ({
+        presetId: l.presetId,
+        qty: l.qty,
+        extras: l.extras,
+        options: toQuoteOptionPayload(l.options),
+      }));
 
     try {
-      const idempotencyKey = `idem_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const idempotencyKey =
+        draftIdempotencyRef.current?.fingerprint === draftFingerprint
+          ? draftIdempotencyRef.current.key
+          : typeof crypto !== "undefined" &&
+              typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `idem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
+      draftIdempotencyRef.current = {
+        fingerprint: draftFingerprint,
+        key: idempotencyKey,
+      };
+
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
         "Idempotency-Key": idempotencyKey,
@@ -372,11 +494,16 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
           items,
           location: { lat: resolvedLat, lng: resolvedLng, address, landmark },
           note,
+          currency,
+          ...(quote?.quoteId ? { quoteId: quote.quoteId } : {}),
         }),
       });
 
-      const orderData = await orderRes.json();
+      const orderData = await orderRes.json().catch(() => ({}));
       if (!orderRes.ok) {
+        if (orderData?.code === "QUOTE_EXPIRED" || orderData?.errorCode === "QUOTE_EXPIRED") {
+          refreshQuote();
+        }
         setSubmitError(
           resolveErrorMessage(orderData, "Failed to create order."),
         );
@@ -410,23 +537,10 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
         }).catch(() => {});
       }
 
-      const payRes = await fetch("/api/payments/initialize", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderCode: createdOrder.code }),
-      });
-      const payData = await payRes.json();
-
-      if (payRes.ok && payData.checkoutUrl) {
-        window.location.href = payData.checkoutUrl;
-      } else {
-        onSuccess();
-        router.push(
-          `/orders/track?code=${createdOrder.code}&phone=${encodeURIComponent(phone)}`,
-        );
-      }
-    } catch (err: any) {
-      setSubmitError("Network error: " + err.message);
+      await initiatePaymentForOrder(createdOrder.code, phone);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Unexpected error";
+      setSubmitError("Network error: " + msg);
       setStep("form");
     }
   }
@@ -872,6 +986,7 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
 
         {/* Sticky footer */}
         <div className="space-y-3 border-t border-neutral-100 bg-white p-4 sm:p-5">
+<<<<<<< HEAD
           {/* {submitError && (
             <div
               role="alert"
@@ -879,6 +994,89 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               {submitError}
+=======
+          {/* Compact always-visible Order Summary from backend-resolved quote.items */}
+          {quote && quote.items && quote.items.length > 0 && (
+            <div
+              aria-label="Order summary"
+              className="max-h-36 overflow-y-auto rounded-2xl bg-neutral-50 px-3.5 py-2.5 ring-1 ring-neutral-200/80"
+            >
+              <ul className="divide-y divide-neutral-200/70">
+                {quote.items.map((item, idx) => {
+                  const prepLabel = formatPrepOptionsLabel(item.options);
+                  const extrasLabel = (item.extras || [])
+                    .map((ex) => ex.name)
+                    .filter(Boolean)
+                    .join(", ");
+
+                  return (
+                    <li
+                      key={`${item.presetId}-${idx}`}
+                      className="py-1.5 first:pt-0 last:pb-0"
+                    >
+                      <div className="flex items-baseline justify-between gap-3 text-xs">
+                        <span className="font-bold text-neutral-900">
+                          {item.qty}× {item.presetName}
+                        </span>
+                        <span className="shrink-0 font-mono font-bold tabular-nums text-neutral-700">
+                          {item.totalFormatted || formatPrice(item.totalKobo)}
+                        </span>
+                      </div>
+                      {prepLabel && (
+                        <p className="mt-0.5 pl-4 text-[11px] font-medium text-neutral-600 leading-snug">
+                          {prepLabel}
+                        </p>
+                      )}
+                      {extrasLabel && (
+                        <p className="mt-0.5 pl-4 text-[11px] text-neutral-500 leading-snug">
+                          + {extrasLabel}
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+
+          {submitError && (
+            <div
+              role="alert"
+              className="space-y-2.5 rounded-xl bg-red-50 p-3 text-xs font-medium text-[#e31b23] ring-1 ring-red-200"
+            >
+              <div className="flex items-start gap-2">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{submitError}</span>
+              </div>
+              {pendingOrder && !isFormLocked && (
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void initiatePaymentForOrder(
+                        pendingOrder.code,
+                        pendingOrder.phone,
+                      )
+                    }
+                    className="rounded-lg bg-[#e31b23] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#c9151c]"
+                  >
+                    Retry Payment (#{pendingOrder.code})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      router.push(
+                        `/orders/track?code=${encodeURIComponent(pendingOrder.code)}&phone=${encodeURIComponent(pendingOrder.phone)}`,
+                      );
+                    }}
+                    className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-neutral-800 ring-1 ring-neutral-300 transition hover:bg-neutral-100"
+                  >
+                    Track &amp; Pay Later
+                  </button>
+                </div>
+              )}
+>>>>>>> 7cbf85a2f7f5d0ddfdb482327feda99ad88984d1
             </div>
           )} */}
 
@@ -938,6 +1136,48 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
               </p>
             </>
           )}
+<<<<<<< HEAD
+=======
+
+          <button
+            onClick={handlePlaceOrder}
+            disabled={isFormLocked || (!pendingOrder && !canPay)}
+            className="flex h-14 w-full items-center justify-between rounded-full bg-[#e31b23] px-6 text-sm font-bold text-white shadow-lg shadow-[#e31b23]/25 transition hover:bg-[#c9151c] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isFormLocked ? (
+              <span className="flex w-full items-center justify-center gap-2">
+                <Loader2 className="h-5 w-5 animate-spin" />{" "}
+                {pendingOrder ? "Launching Flutterwave…" : "Processing order…"}
+              </span>
+            ) : pendingOrder ? (
+              <>
+                <span className="flex items-center gap-2">
+                  <CreditCard className="h-4 w-4" /> Retry Payment (#
+                  {pendingOrder.code})
+                </span>
+                <span className="font-black tabular-nums">{totalLabel}</span>
+              </>
+            ) : (
+              <>
+                <span className="flex items-center gap-2">
+                  <CreditCard className="h-4 w-4" /> Pay with Flutterwave
+                </span>
+                <span className="font-black tabular-nums">{totalLabel}</span>
+              </>
+            )}
+          </button>
+
+          <p className="flex items-center justify-center gap-1.5 text-xs text-neutral-400">
+            {canPay ? (
+              <ShieldCheck className="h-3.5 w-3.5" />
+            ) : (
+              <Lock className="h-3.5 w-3.5" />
+            )}
+            {canPay
+              ? "Secure, encrypted payment by Flutterwave"
+              : "Confirm your phone number to continue"}
+          </p>
+>>>>>>> 7cbf85a2f7f5d0ddfdb482327feda99ad88984d1
         </div>
       </div>
     </>

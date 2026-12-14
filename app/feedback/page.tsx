@@ -15,8 +15,84 @@ import {
   AlertCircle,
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
+import {
+  clearCustomerSession,
+  getStoredAccessToken,
+  getStoredCustomerSession,
+  getStoredRefreshToken,
+  storeAuthTokens,
+} from "@/lib/api/backendClient";
+import { resolveErrorMessage } from "@/lib/errorCodes";
+import type { RFCViolation } from "@/lib/types";
 
 type FeedbackType = "general" | "complaint" | "suggestion" | "compliment";
+
+interface FeedbackProblemShape {
+  code?: string;
+  errorCode?: string;
+  detail?: string;
+  message?: string;
+  title?: string;
+  violations?: RFCViolation[];
+  errors?: Record<string, string[]> | RFCViolation[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Formats an RFC 7807 backend validation or rate-limit response cleanly while
+ * appending field-level violation hints when present.
+ */
+function formatFeedbackError(status: number, data: unknown): string {
+  const payload: FeedbackProblemShape | null = isRecord(data)
+    ? (data as FeedbackProblemShape)
+    : null;
+  const code = payload?.code || payload?.errorCode;
+
+  if (status === 429 || code === "RATE_LIMIT_EXCEEDED") {
+    return "Too many submissions. Please wait a few minutes before trying again.";
+  }
+
+  const baseMessage = resolveErrorMessage(
+    payload,
+    "Failed to submit feedback. Please try again.",
+  );
+
+  const violations = Array.isArray(payload?.violations)
+    ? payload.violations
+    : Array.isArray(payload?.errors)
+      ? payload.errors
+      : null;
+
+  if (violations && violations.length > 0) {
+    const details = violations
+      .map((v) => {
+        const field = v.field || v.pointer;
+        const msg = v.message || v.defaultMessage;
+        if (field && msg) return `${field}: ${msg}`;
+        return msg || field || "";
+      })
+      .filter(Boolean);
+    if (details.length > 0) {
+      return `${baseMessage} (${details.join("; ")})`;
+    }
+  }
+
+  if (payload && isRecord(payload.errors)) {
+    const details = Object.entries(payload.errors)
+      .flatMap(([field, msgs]) =>
+        Array.isArray(msgs) ? msgs.map((m) => `${field}: ${String(m)}`) : [],
+      )
+      .filter(Boolean);
+    if (details.length > 0) {
+      return `${baseMessage} (${details.join("; ")})`;
+    }
+  }
+
+  return baseMessage;
+}
 
 const feedbackTypes: {
   value: FeedbackType;
@@ -55,19 +131,72 @@ export default function FeedbackPage() {
 
     setSubmitting(true);
     try {
-      const res = await fetch("/api/feedback", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type,
-          name,
-          email,
-          orderCode,
-          subject,
-          message,
-        }),
+      const requestBody = JSON.stringify({
+        type,
+        name,
+        email,
+        orderCode,
+        subject,
+        message,
       });
-      const data = await res.json();
+
+      const sendFeedback = (bearerToken?: string | null) => {
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+        };
+        if (bearerToken) {
+          headers["Authorization"] = `Bearer ${bearerToken}`;
+        }
+        return fetch("/api/feedback", {
+          method: "POST",
+          headers,
+          body: requestBody,
+        });
+      };
+
+      const initialToken =
+        getStoredAccessToken() || getStoredCustomerSession()?.token || null;
+      let res = await sendFeedback(initialToken);
+
+      // If a stale customer token triggers 401 on this public endpoint, refresh once or fall back anonymously
+      if (res.status === 401 && initialToken) {
+        let refreshedToken: string | null = null;
+        const refreshToken = getStoredRefreshToken();
+        if (refreshToken) {
+          try {
+            const refreshRes = await fetch("/api/auth/session/refresh", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ refreshToken }),
+            });
+            if (refreshRes.ok) {
+              const refreshData = (await refreshRes.json().catch(() => ({}))) as {
+                accessToken?: string;
+                refreshToken?: string;
+              };
+              if (refreshData.accessToken) {
+                storeAuthTokens(
+                  refreshData.accessToken,
+                  refreshData.refreshToken || refreshToken,
+                );
+                refreshedToken = refreshData.accessToken;
+              }
+            }
+          } catch {
+            // Fall through to anonymous submission
+          }
+        }
+
+        if (refreshedToken) {
+          res = await sendFeedback(refreshedToken);
+        }
+        if (res.status === 401) {
+          clearCustomerSession();
+          res = await sendFeedback(null);
+        }
+      }
+
+      const data: unknown = await res.json().catch(() => ({}));
 
       if (res.ok || res.status === 201) {
         setSuccess(true);
@@ -78,12 +207,8 @@ export default function FeedbackPage() {
         setMessage("");
         setType("general");
         window.scrollTo({ top: 0, behavior: "smooth" });
-      } else if (res.status === 429) {
-        setError(
-          "Too many submissions. Please wait a few minutes before trying again.",
-        );
       } else {
-        setError(data.detail || "Failed to submit feedback. Please try again.");
+        setError(formatFeedbackError(res.status, data));
       }
     } catch {
       setError("Network error. Please check your connection and try again.");

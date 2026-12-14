@@ -5,6 +5,8 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import { useCart, SupportedCurrency } from "@/context/CartContext";
+import { formatPrepOptionsLabel } from "@/lib/prepOptions";
+import type { OrderItemOption } from "@/lib/types";
 import {
   getStoredCustomerSession,
   storeCustomerSession,
@@ -12,6 +14,7 @@ import {
   CustomerSession,
 } from "@/lib/api/backendClient";
 import { resolveErrorMessage } from "@/lib/errorCodes";
+import { formatMinorCurrency } from "@/lib/currency";
 
 // Dynamically load LeafletMapPicker for address picker
 const LeafletMapPicker = dynamic(() => import("@/components/LeafletMapPicker"), {
@@ -37,10 +40,17 @@ interface OrderSummary {
   id: string;
   code: string;
   totalKobo: number;
+  currency?: string;
+  totalFormatted?: string;
   status: string;
   deliveryMode: string;
   createdAt: string;
-  items: { presetName: string; qty: number; unitPriceKobo: number }[];
+  items: {
+    presetName: string;
+    qty: number;
+    unitPriceKobo: number;
+    options?: OrderItemOption[];
+  }[];
 }
 
 type AuthMode = "choice" | "login" | "register" | "register-otp";
@@ -101,6 +111,11 @@ export default function ProfilePage() {
   const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   const [cancellingLoading, setCancellingLoading] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+
+  // Pending order payment retry state
+  const [payingOrderCode, setPayingOrderCode] = useState<string | null>(null);
+  const [paymentActionError, setPaymentActionError] = useState<string | null>(null);
 
   // Load customer session
   useEffect(() => {
@@ -361,29 +376,63 @@ export default function ProfilePage() {
     }
   }
 
+  // ── Pending Order Pay Now ────────────────────────────────────────────────
+  async function handlePayPendingOrder(orderCode: string) {
+    if (payingOrderCode) return;
+    setPayingOrderCode(orderCode);
+    setPaymentActionError(null);
+    try {
+      const res = await fetch("/api/payments/initialize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderCode }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && typeof data.checkoutUrl === "string" && data.checkoutUrl) {
+        window.location.href = data.checkoutUrl;
+        return;
+      }
+      setPaymentActionError(
+        resolveErrorMessage(
+          data,
+          `Unable to start checkout for #${orderCode}. Please try again.`
+        )
+      );
+      if (session?.token) fetchOrders(session.token);
+    } catch {
+      setPaymentActionError(
+        "Network error initiating payment. Please check your connection and try again."
+      );
+    } finally {
+      setPayingOrderCode(null);
+    }
+  }
+
   // ── Order Cancellation ───────────────────────────────────────────────────
   async function handleConfirmCancel() {
     if (!cancellingOrderId || !session?.phone) return;
     setCancellingLoading(true);
+    setCancelError(null);
     try {
-      const res = await fetch(`/api/orders/${cancellingOrderId}/cancel`, {
+      const res = await fetch(`/api/orders/${encodeURIComponent(cancellingOrderId)}/cancel`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           phone: session.phone,
-          reason: cancelReason || "Customer cancelled from profile dashboard",
+          reason: cancelReason.trim() || "Customer cancelled from profile dashboard",
         }),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setCancellingOrderId(null);
         setCancelReason("");
+        setCancelError(null);
         if (session.token) fetchOrders(session.token);
       } else {
-        const data = await res.json();
-        alert(resolveErrorMessage(data, "Unable to cancel this order."));
+        setCancelError(resolveErrorMessage(data, "Unable to cancel this order."));
       }
     } catch {
-      alert("Network error cancelling order.");
+      setCancelError("Network error cancelling order. Please try again.");
     } finally {
       setCancellingLoading(false);
     }
@@ -465,6 +514,21 @@ export default function ProfilePage() {
             {/* Tab 1: Orders */}
             {activeTab === "orders" && (
               <div className="space-y-4">
+                {paymentActionError && (
+                  <div
+                    role="alert"
+                    className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800 flex items-center justify-between gap-3"
+                  >
+                    <span>{paymentActionError}</span>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentActionError(null)}
+                      className="text-rose-600 hover:text-rose-900 font-bold"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
                 {loadingOrders ? (
                   <div className="p-12 text-center text-slate-400 text-sm">Loading order history…</div>
                 ) : orders.length === 0 ? (
@@ -483,7 +547,12 @@ export default function ProfilePage() {
                   </div>
                 ) : (
                   orders.map((o) => {
-                    const isCancellable = o.status === "PAID" || o.status === "CONFIRMED";
+                    const isPendingPayment = o.status === "PENDING_PAYMENT";
+                    const isCancellable =
+                      o.status === "PENDING_PAYMENT" ||
+                      o.status === "PAID" ||
+                      o.status === "SCHEDULED" ||
+                      o.status === "CONFIRMED";
                     return (
                       <div
                         key={o.id || o.code}
@@ -498,28 +567,63 @@ export default function ProfilePage() {
                               className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${
                                 o.status === "DELIVERED"
                                   ? "bg-emerald-100 text-emerald-800"
-                                  : o.status === "CANCELLED"
+                                  : o.status === "CANCELLED" || o.status === "REFUNDED"
                                   ? "bg-rose-100 text-rose-800"
+                                  : o.status === "EXPIRED"
+                                  ? "bg-slate-200 text-slate-700"
+                                  : o.status === "SCHEDULED"
+                                  ? "bg-indigo-100 text-indigo-800"
                                   : "bg-amber-100 text-amber-800"
                               }`}
                             >
-                              {o.status}
+                              {o.status.replace(/_/g, " ")}
                             </span>
                           </div>
-                          <p className="text-xs text-slate-600 truncate max-w-md">
-                            {o.items?.map((i) => `${i.qty}× ${i.presetName}`).join(", ") || "Meal Order"}
-                          </p>
+                          {o.items && o.items.length > 0 ? (
+                            <ul className="space-y-1 max-w-md">
+                              {o.items.map((item, idx) => {
+                                const prepLabel = formatPrepOptionsLabel(item.options);
+                                return (
+                                  <li key={`${item.presetName}-${idx}`} className="text-xs text-slate-700">
+                                    <span className="font-semibold">
+                                      {item.qty}× {item.presetName}
+                                    </span>
+                                    {prepLabel && (
+                                      <span className="block text-[11px] text-slate-500">
+                                        {prepLabel}
+                                      </span>
+                                    )}
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          ) : (
+                            <p className="text-xs text-slate-600">Meal Order</p>
+                          )}
                           <p className="text-[11px] text-slate-400">
                             {new Date(o.createdAt).toLocaleString()}
                           </p>
                         </div>
 
-                        <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end border-t md:border-t-0 pt-3 md:pt-0 border-slate-100">
+                        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto justify-between md:justify-end border-t md:border-t-0 pt-3 md:pt-0 border-slate-100">
                           <span className="font-black text-slate-900 text-base">
-                            {formatPrice(o.totalKobo)}
+                            {o.totalFormatted ||
+                              (o.currency
+                                ? formatMinorCurrency(o.totalKobo, o.currency)
+                                : formatPrice(o.totalKobo))}
                           </span>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {isPendingPayment && (
+                              <button
+                                type="button"
+                                onClick={() => void handlePayPendingOrder(o.code)}
+                                disabled={payingOrderCode === o.code}
+                                className="px-4 py-2 bg-[#e31b23] hover:bg-[#c9151c] text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-md shadow-red-500/20 transition-all disabled:opacity-60"
+                              >
+                                {payingOrderCode === o.code ? "Starting…" : "Pay Now"}
+                              </button>
+                            )}
                             <Link
                               href={`/orders/track?code=${o.code}&phone=${encodeURIComponent(
                                 session.phone
@@ -530,7 +634,11 @@ export default function ProfilePage() {
                             </Link>
                             {isCancellable && (
                               <button
-                                onClick={() => setCancellingOrderId(o.code)}
+                                onClick={() => {
+                                  setCancelError(null);
+                                  setCancelReason("");
+                                  setCancellingOrderId(o.code);
+                                }}
                                 className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-[#e31b23] text-xs font-bold rounded-xl transition-all"
                               >
                                 Cancel
@@ -1051,11 +1159,24 @@ export default function ProfilePage() {
                 />
               </div>
 
+              {cancelError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-800"
+                >
+                  {cancelError}
+                </div>
+              )}
+
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setCancellingOrderId(null)}
-                  className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl"
+                  disabled={cancellingLoading}
+                  onClick={() => {
+                    setCancellingOrderId(null);
+                    setCancelError(null);
+                  }}
+                  className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl disabled:opacity-50"
                 >
                   Keep Order
                 </button>

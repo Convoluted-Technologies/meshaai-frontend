@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  Bike,
   CalendarClock,
   Clock,
   Flame,
@@ -17,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { usePolling } from "@/hooks/usePolling";
+import { RidersSection } from "@/components/admin/RidersSection";
 import {
   LiveQueueTable,
   formatInKitchenTimezone,
@@ -46,10 +48,11 @@ import type {
   QueueResponse,
 } from "@/lib/types";
 
-type OpsTab = "queue" | "history";
+type OpsTab = "queue" | "history" | "riders";
 type HistoryStatusFilter = "ALL" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED";
 
-const LIVE_QUEUE_POLL_MS = 30_000;
+const OPS_TABS: readonly OpsTab[] = ["queue", "history", "riders"] as const;
+const LIVE_QUEUE_POLL_MS = 10_000;
 const ORDER_HISTORY_POLL_MS = 60_000;
 
 const HISTORY_STATUSES: ReadonlyArray<Exclude<HistoryStatusFilter, "ALL">> = [
@@ -91,6 +94,7 @@ export default function OpsDashboard() {
   const [activeTab, setActiveTab] = useState<OpsTab>("queue");
   const queueTabRef = useRef<HTMLButtonElement>(null);
   const historyTabRef = useRef<HTMLButtonElement>(null);
+  const ridersTabRef = useRef<HTMLButtonElement>(null);
 
   const [queueOrders, setQueueOrders] = useState<QueueOrder[]>([]);
   const [nextOpeningAt, setNextOpeningAt] = useState<string | null>(null);
@@ -206,7 +210,7 @@ export default function OpsDashboard() {
     return () => controller.abort();
   }, [opsUser?.kitchenId, loadKitchen]);
 
-  // ── Live Queue fetcher (30s polling while Live Queue tab is active) ───────
+  // ── Live Queue fetcher (10s polling while open; sleeps until nextOpeningAt when closed) ──
   const fetchLiveQueue = useCallback(
     async (signal: AbortSignal) => {
       const kitchenId = opsUser?.kitchenId;
@@ -245,6 +249,7 @@ export default function OpsDashboard() {
   const queuePolling = usePolling(fetchLiveQueue, {
     intervalMs: LIVE_QUEUE_POLL_MS,
     enabled: Boolean(opsUser?.kitchenId) && activeTab === "queue",
+    pauseUntil: nextOpeningAt,
   });
 
   // ── Order History fetcher (60s polling, lazy while History tab is active) ─
@@ -293,7 +298,12 @@ export default function OpsDashboard() {
     enabled: Boolean(opsUser?.kitchenId) && activeTab === "history",
   });
 
-  const activePolling = activeTab === "queue" ? queuePolling : historyPolling;
+  const activePolling =
+    activeTab === "queue"
+      ? queuePolling
+      : activeTab === "history"
+        ? historyPolling
+        : null;
 
   // ── Toggle kitchen pause ──────────────────────────────────────────────────
   async function handleTogglePause() {
@@ -415,7 +425,9 @@ export default function OpsDashboard() {
         });
       }
 
-      await activePolling.refresh({ force: true });
+      if (activePolling) {
+        await activePolling.refresh({ force: true });
+      }
     } catch {
       const message =
         "Network error while updating order status. Please try again.";
@@ -430,20 +442,31 @@ export default function OpsDashboard() {
     }
   }
 
+  function focusTab(tab: OpsTab) {
+    setActiveTab(tab);
+    if (tab === "queue") {
+      queueTabRef.current?.focus();
+    } else if (tab === "history") {
+      historyTabRef.current?.focus();
+    } else {
+      ridersTabRef.current?.focus();
+    }
+  }
+
   function handleTabKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+    const currentIndex = OPS_TABS.indexOf(activeTab);
+    if (event.key === "ArrowRight") {
       event.preventDefault();
-      const nextTab: OpsTab = activeTab === "queue" ? "history" : "queue";
-      setActiveTab(nextTab);
-      (nextTab === "queue" ? queueTabRef : historyTabRef).current?.focus();
+      focusTab(OPS_TABS[(currentIndex + 1) % OPS_TABS.length]);
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      focusTab(OPS_TABS[(currentIndex - 1 + OPS_TABS.length) % OPS_TABS.length]);
     } else if (event.key === "Home") {
       event.preventDefault();
-      setActiveTab("queue");
-      queueTabRef.current?.focus();
+      focusTab("queue");
     } else if (event.key === "End") {
       event.preventDefault();
-      setActiveTab("history");
-      historyTabRef.current?.focus();
+      focusTab("riders");
     }
   }
 
@@ -777,7 +800,7 @@ export default function OpsDashboard() {
             {/* Accessible role="tablist" */}
             <div
               role="tablist"
-              aria-label="Kitchen orders view"
+              aria-label="Kitchen operations views"
               onKeyDown={handleTabKeyDown}
               className="inline-flex items-center p-1 rounded-xl bg-slate-900 border border-slate-800 self-start"
             >
@@ -838,39 +861,64 @@ export default function OpsDashboard() {
                   </span>
                 )}
               </button>
-            </div>
 
-            {/* Last-updated timestamp & manual refresh */}
-            <div className="flex items-center gap-3 text-xs text-slate-400">
-              <span className="font-mono text-[11px] text-slate-500">
-                Updated: {formatLastUpdated(activePolling.lastUpdatedAt)}
-                {" · "}
-                {activeTab === "queue" ? "30s" : "60s"} poll
-              </span>
               <button
+                ref={ridersTabRef}
                 type="button"
-                onClick={() => void activePolling.refresh({ force: true })}
-                disabled={activePolling.isRefreshing}
-                aria-label={
-                  activeTab === "queue"
-                    ? "Refresh live queue"
-                    : "Refresh order history"
-                }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white font-semibold transition-colors disabled:opacity-50"
+                id="tab-riders"
+                role="tab"
+                aria-selected={activeTab === "riders"}
+                aria-controls="panel-riders"
+                tabIndex={activeTab === "riders" ? 0 : -1}
+                onClick={() => setActiveTab("riders")}
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-2 ${
+                  activeTab === "riders"
+                    ? "bg-amber-500 text-slate-950 shadow-sm"
+                    : "text-slate-400 hover:text-white"
+                }`}
               >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${
-                    activePolling.isRefreshing ? "animate-spin" : ""
-                  }`}
-                  aria-hidden="true"
-                />
-                <span>Refresh</span>
+                <Bike className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Riders</span>
               </button>
             </div>
+
+            {/* Last-updated timestamp & manual refresh (Queue & History tabs) */}
+            {activePolling && (
+              <div className="flex items-center gap-3 text-xs text-slate-400">
+                <span className="font-mono text-[11px] text-slate-500">
+                  Updated: {formatLastUpdated(activePolling.lastUpdatedAt)}
+                  {" · "}
+                  {activeTab === "queue"
+                    ? nextOpeningAt
+                      ? "Paused until opening"
+                      : "10s poll"
+                    : "60s poll"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void activePolling.refresh({ force: true })}
+                  disabled={activePolling.isRefreshing}
+                  aria-label={
+                    activeTab === "queue"
+                      ? "Refresh live queue"
+                      : "Refresh order history"
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white font-semibold transition-colors disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${
+                      activePolling.isRefreshing ? "animate-spin" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>Refresh</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* ── Polling Error Banner with Retry ───────────────────────────── */}
-          {activePolling.error && (
+          {activePolling?.error && (
             <div
               role="alert"
               className="flex items-center justify-between gap-3 rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-xs text-red-300"
@@ -990,10 +1038,6 @@ export default function OpsDashboard() {
                         </tr>
                       ) : (
                         filteredHistory.map((order) => {
-                          const canDeliver =
-                            order.status === "OUT_FOR_DELIVERY";
-                          const isUpdating = updatingOrderId === order.id;
-
                           return (
                             <tr
                               key={order.id}
@@ -1044,36 +1088,11 @@ export default function OpsDashboard() {
                                   kitchenTimezone
                                 )}
                               </td>
-                              <td
-                                className="px-4 py-3 whitespace-nowrap"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                {canDeliver ? (
-                                  <button
-                                    type="button"
-                                    disabled={isUpdating}
-                                    aria-label={`Mark Delivered for order ${order.code}`}
-                                    onClick={() =>
-                                      void handleUpdateStatus(
-                                        order.id,
-                                        "DELIVERED",
-                                        { viewOnly: false, fromModal: false }
-                                      )
-                                    }
-                                    className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 hover:bg-emerald-500/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                  >
-                                    {isUpdating && (
-                                      <Loader2
-                                        className="w-3 h-3 animate-spin"
-                                        aria-hidden="true"
-                                      />
-                                    )}
-                                    <span>
-                                      {isUpdating
-                                        ? "Updating…"
-                                        : "Mark Delivered"}
-                                    </span>
-                                  </button>
+                              <td className="px-4 py-3 whitespace-nowrap">
+                                {order.status === "OUT_FOR_DELIVERY" ? (
+                                  <span className="text-[11px] text-cyan-300/90 font-medium">
+                                    With rider
+                                  </span>
                                 ) : (
                                   <span className="text-[11px] text-slate-600 italic">
                                     —
@@ -1088,6 +1107,17 @@ export default function OpsDashboard() {
                   </table>
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* ── TAB PANEL: RIDERS ─────────────────────────────────────────── */}
+          {activeTab === "riders" && (
+            <div
+              id="panel-riders"
+              role="tabpanel"
+              aria-labelledby="tab-riders"
+            >
+              <RidersSection mode="ops" opsKitchen={kitchen} />
             </div>
           )}
         </div>
