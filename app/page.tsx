@@ -166,7 +166,7 @@ export default function CustomerHomePage() {
               </Link>
             </motion.div>
 
-            <motion.div
+            {/* <motion.div
               {...reveal(0.26)}
               className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3 text-xs font-semibold text-white/80 sm:text-sm"
             >
@@ -182,12 +182,12 @@ export default function CustomerHomePage() {
                 <ShieldTick size={18} className="text-amber-300" /> Secure
                 checkout
               </span>
-            </motion.div>
+            </motion.div> */}
           </div>
         </section>
 
         {/* Quick actions */}
-        <section
+        {/* <section
           aria-label="Quick actions"
           className="grid grid-cols-1 gap-5 md:grid-cols-3"
         >
@@ -227,7 +227,7 @@ export default function CustomerHomePage() {
               </motion.div>
             );
           })}
-        </section>
+        </section> */}
 
         {/* Best sellers */}
         <section
@@ -279,7 +279,7 @@ export default function CustomerHomePage() {
                       </span>
                       {inCart && (
                         <span className="absolute bottom-4 left-4 inline-flex items-center gap-1.5 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white shadow-lg">
-                          <TickCircle size={15} variant="Bold" />{" "}
+                          <TickCircle size={16} color="#ffffff" variant="Bold" />{" "}
                           {lineItem?.qty} in cart
                         </span>
                       )}
@@ -322,13 +322,13 @@ export default function CustomerHomePage() {
                           type="button"
                           onClick={() => setSelectedPreset(preset)}
                           disabled={!preset.isAvailable}
-                          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-red-600 px-5 py-3 text-xs font-bold text-white transition hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-red-600 px-5 py-3 text-xs font-bold uppercase text-white transition hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          <Bag2 size={17} variant="Bold" />{" "}
+                          <Bag2 size={18} color="#ffffff" variant="Bold" />{" "}
                           {inCart
                             ? `Edit cart (${lineItem?.qty ?? 0})`
                             : preset.isAvailable
-                              ? "Customize"
+                              ? "Tap to Customize and Order"
                               : "Unavailable"}
                         </button>
                       </div>
