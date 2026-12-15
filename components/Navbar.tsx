@@ -24,6 +24,7 @@ const CURRENCIES: { code: SupportedCurrency; label: string; flag: string }[] = [
 const NAV_LINKS = [
   { name: "Home", href: "/" },
   { name: "Menu", href: "/menu" },
+  { name: "Track Order", href: "/orders/track" },
   { name: "About us", href: "/about" },
   { name: "Contact us", href: "/feedback" },
 ];
@@ -92,7 +93,10 @@ export default function Navbar() {
           {/* Center: Desktop Nav Links */}
           <nav className="hidden md:flex items-center gap-1 justify-self-center">
             {NAV_LINKS.map((link) => {
-              const isActive = pathname === link.href;
+              const isActive =
+                pathname === link.href ||
+                (link.href === "/orders/track" &&
+                  Boolean(pathname?.startsWith("/orders/")));
               return (
                 <Link
                   key={link.name}
@@ -272,7 +276,10 @@ export default function Navbar() {
             >
               <nav className="flex flex-col space-y-3">
                 {NAV_LINKS.map((link) => {
-                  const isActive = pathname === link.href;
+                  const isActive =
+                    pathname === link.href ||
+                    (link.href === "/orders/track" &&
+                      Boolean(pathname?.startsWith("/orders/")));
                   return (
                     <Link
                       key={link.name}
@@ -296,16 +303,6 @@ export default function Navbar() {
                   <span>My Account</span>
                   <span className="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md">
                     👤
-                  </span>
-                </Link>
-                <Link
-                  href="/orders/track"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="text-base font-semibold text-slate-700 hover:text-[#e31b23] transition-colors py-1 flex items-center justify-between"
-                >
-                  <span>Track Order</span>
-                  <span className="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md">
-                    📍
                   </span>
                 </Link>
               </nav>

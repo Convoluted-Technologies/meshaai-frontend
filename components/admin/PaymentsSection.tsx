@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowLeftRight,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -31,6 +32,7 @@ import type {
   OrderPaymentAttemptStatus,
 } from "@/lib/types";
 import type { AdminRefundModalTarget } from "@/components/admin/AdminRefundModal";
+import { ExchangeRatesSection } from "@/components/admin/ExchangeRatesSection";
 
 export interface PaymentsSectionProps {
   /** Incrementing signal from parent after refund/order mutations so tables stay fresh. */
@@ -39,7 +41,7 @@ export interface PaymentsSectionProps {
   onOpenRefundModal: (target: AdminRefundModalTarget) => void;
 }
 
-type PaymentsSubTab = "transactions" | "refunds";
+type PaymentsSubTab = "transactions" | "refunds" | "exchange-rates";
 type TxStatusFilter = "ALL" | OrderPaymentAttemptStatus;
 
 const TX_STATUS_FILTERS: ReadonlyArray<{ id: TxStatusFilter; label: string }> = [
@@ -554,11 +556,11 @@ export function PaymentsSection({
             <span>Payments &amp; Refunds</span>
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Live gateway transactions, verification reconciliation, and audit refund ledger
+            Live gateway transactions, verification reconciliation, refund ledger, and currency exchange rates
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl bg-slate-900 border border-slate-800 p-1 self-start sm:self-auto">
+        <div className="inline-flex flex-wrap rounded-xl bg-slate-900 border border-slate-800 p-1 self-start sm:self-auto">
           <button
             type="button"
             onClick={() => handleSelectSubTab("transactions")}
@@ -582,6 +584,18 @@ export function PaymentsSection({
           >
             <History className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Refund History</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSelectSubTab("exchange-rates")}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
+              subTab === "exchange-rates"
+                ? "bg-amber-500 text-slate-950 shadow-sm"
+                : "text-slate-400 hover:text-white"
+            }`}
+          >
+            <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Exchange Rates</span>
           </button>
         </div>
       </div>
@@ -1180,6 +1194,11 @@ export function PaymentsSection({
           </div>
         </div>
       )}
+
+      {/* ══════════════════════════════════════════════════════════════════════
+          SUB-TAB 3: CURRENCY EXCHANGE RATES
+      ══════════════════════════════════════════════════════════════════════ */}
+      {subTab === "exchange-rates" && <ExchangeRatesSection />}
     </section>
   );
 }

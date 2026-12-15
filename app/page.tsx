@@ -7,11 +7,6 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   ArrowRight2,
   Bag2,
-  Clock,
-  DocumentText,
-  Location,
-  ShoppingCart,
-  ShieldTick,
   Add,
   Minus,
   TickCircle,
@@ -58,36 +53,6 @@ const homeFAQs: FAQ[] = [
     question: "Can I cancel my order or request a refund?",
     answer:
       "Yes! You can cancel your order at any time before the kitchen starts cooking ('PREPARING' stage). Once cancelled, a full refund is automatically initiated back to your original payment method.",
-  },
-];
-
-const quickActions = [
-  {
-    title: "Order online",
-    description: "Your favourites, freshly made and delivered to your door.",
-    button: "Start an order",
-    href: "/menu",
-    icon: ShoppingCart,
-    theme: "from-[#fff1ef] to-[#fff9f5]",
-    iconTheme: "bg-red-100 text-red-600",
-  },
-  {
-    title: "Delivery areas",
-    description: "Explore how we serve Abuja and its surrounding districts.",
-    button: "Explore locations",
-    href: "/about",
-    icon: Location,
-    theme: "from-[#fff7eb] to-[#fffbf5]",
-    iconTheme: "bg-amber-100 text-amber-700",
-  },
-  {
-    title: "Explore the menu",
-    description: "Discover artisan bread, sizzling eggs and savoury extras.",
-    button: "View the menu",
-    href: "/menu",
-    icon: DocumentText,
-    theme: "from-[#f6f5ff] to-[#fafaff]",
-    iconTheme: "bg-violet-100 text-violet-700",
   },
 ];
 
@@ -165,68 +130,7 @@ export default function CustomerHomePage() {
                 Explore favourites <ArrowRight2 size={16} />
               </Link>
             </motion.div>
-
-            <motion.div
-              {...reveal(0.26)}
-              className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3 text-xs font-semibold text-white/80 sm:text-sm"
-            >
-              <span className="inline-flex items-center gap-2">
-                <Clock size={18} className="text-amber-300" /> Made fresh to
-                order
-              </span>
-              <span className="inline-flex items-center gap-2">
-                <Location size={18} className="text-amber-300" /> Delivering in
-                Abuja
-              </span>
-              <span className="inline-flex items-center gap-2">
-                <ShieldTick size={18} className="text-amber-300" /> Secure
-                checkout
-              </span>
-            </motion.div>
           </div>
-        </section>
-
-        {/* Quick actions */}
-        <section
-          aria-label="Quick actions"
-          className="grid grid-cols-1 gap-5 md:grid-cols-3"
-        >
-          {quickActions.map((action, index) => {
-            const Icon = action.icon;
-            return (
-              <motion.div
-                key={action.title}
-                {...reveal(index * 0.08)}
-                className={`group flex min-h-[235px] flex-col justify-between rounded-[28px] border border-slate-100 bg-gradient-to-br ${action.theme} p-6 transition-shadow hover:shadow-xl hover:shadow-slate-200/50 sm:p-7`}
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div
-                    className={`flex h-14 w-14 items-center justify-center rounded-2xl ${action.iconTheme}`}
-                  >
-                    <Icon size={28} variant="Bulk" />
-                  </div>
-                  <ArrowRight2
-                    size={22}
-                    className="text-slate-400 transition-transform group-hover:translate-x-1"
-                  />
-                </div>
-                <div className="mt-6">
-                  <h2 className="text-xl font-extrabold tracking-tight text-slate-900">
-                    {action.title}
-                  </h2>
-                  <p className="mt-2 max-w-xs text-sm leading-6 text-slate-600">
-                    {action.description}
-                  </p>
-                  <Link
-                    href={action.href}
-                    className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-slate-900 shadow-sm ring-1 ring-slate-200 transition hover:text-red-600 focus-visible:outline-2 focus-visible:outline-red-600"
-                  >
-                    {action.button} <ArrowRight2 size={15} />
-                  </Link>
-                </div>
-              </motion.div>
-            );
-          })}
         </section>
 
         {/* Best sellers */}
@@ -274,12 +178,9 @@ export default function CustomerHomePage() {
                         alt={preset.name}
                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                       />
-                      <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1.5 text-[11px] font-extrabold text-slate-800 shadow-sm backdrop-blur-sm">
-                        MEESHAAI FAVOURITE
-                      </span>
                       {inCart && (
                         <span className="absolute bottom-4 left-4 inline-flex items-center gap-1.5 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold text-white shadow-lg">
-                          <TickCircle size={15} variant="Bold" />{" "}
+                          <TickCircle size={16} color="#ffffff" variant="Bold" />{" "}
                           {inCartQty} in cart
                         </span>
                       )}
@@ -322,13 +223,13 @@ export default function CustomerHomePage() {
                           type="button"
                           onClick={() => setSelectedPreset(preset)}
                           disabled={!preset.isAvailable}
-                          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-red-600 px-5 py-3 text-xs font-bold text-white transition hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-red-600 px-5 py-3 text-xs font-bold uppercase text-white transition hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          <Bag2 size={17} variant="Bold" />{" "}
+                          <Bag2 size={18} color="#ffffff" variant="Bold" />{" "}
                           {inCart
                             ? "Add another"
                             : preset.isAvailable
-                              ? "Customize"
+                              ? "Tap to Customize and Order"
                               : "Unavailable"}
                         </button>
                       </div>

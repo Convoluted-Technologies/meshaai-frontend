@@ -38,6 +38,51 @@ const LeafletMapPicker = dynamic(
   },
 );
 
+/**
+ * Formats an ISO-8601 opening timestamp (e.g. `2026-12-15T06:00:00+01:00`) into
+ * readable customer copy (`"at 6:00 AM"`, `"tomorrow at 6:00 AM"`, or `"Tue, Dec 15 at 6:00 AM"`).
+ */
+function formatPreOrderOpening(raw?: string): string {
+  if (!raw || !raw.trim()) return "at 6:00 AM";
+  const parsedMs = Date.parse(raw);
+  if (!Number.isFinite(parsedMs)) {
+    return `at ${raw.trim()}`;
+  }
+
+  const target = new Date(parsedMs);
+  const now = new Date();
+  const timePart = target.toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+
+  const isSameDay =
+    target.getFullYear() === now.getFullYear() &&
+    target.getMonth() === now.getMonth() &&
+    target.getDate() === now.getDate();
+  if (isSameDay) {
+    return `at ${timePart}`;
+  }
+
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+  const isTomorrow =
+    target.getFullYear() === tomorrow.getFullYear() &&
+    target.getMonth() === tomorrow.getMonth() &&
+    target.getDate() === tomorrow.getDate();
+  if (isTomorrow) {
+    return `tomorrow at ${timePart}`;
+  }
+
+  const datePart = target.toLocaleDateString([], {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+  return `${datePart} at ${timePart}`;
+}
+
 export default function CartDrawer() {
   const {
     isCartOpen,
@@ -46,6 +91,7 @@ export default function CartDrawer() {
     presets,
     quote,
     quoteError,
+    quoteErrorCode,
     updateQuantity,
     removeFromCart,
     formatPrice,
@@ -91,9 +137,12 @@ export default function CartDrawer() {
     );
 
   const isOutOfZone = locationStatus === "out_of_zone";
-  const isOperationallyClosed = ["KITCHEN_PAUSED", "ORDERING_PAUSED"].some(
-    (k) => quoteError.includes(k),
-  );
+  const isOperationallyClosed =
+    quoteErrorCode === "KITCHEN_PAUSED" ||
+    quoteErrorCode === "ORDERING_PAUSED" ||
+    ["KITCHEN_PAUSED", "ORDERING_PAUSED"].some((k) => quoteError.includes(k));
+  const isClosestKitchenActive =
+    Boolean(quote) && !quoteError && !isOperationallyClosed && !isOutOfZone;
 
   // Checkout stays disabled until we have coordinates (GPS or map pick)
   const hasValidCoordinates = lat !== 0 && lng !== 0;
@@ -196,21 +245,25 @@ export default function CartDrawer() {
 
             {/* Body */}
             <div className="flex-1 space-y-4 overflow-y-auto px-5 pb-4 sm:px-6">
-              {cartEntries.length > 0 && (
-                <div className="flex items-center justify-between gap-2">
-                  {fulfillmentMode === "NOW" ? (
-                    <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                      <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-                      Kitchen open, 30–45 min delivery
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-2 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
-                      <Clock className="h-3.5 w-3.5" />
-                      Pre-order, opens at {scheduledTime || "06:00 AM"}
-                    </span>
-                  )}
-                </div>
-              )}
+              {cartEntries.length > 0 &&
+                ((fulfillmentMode === "NOW" && isClosestKitchenActive) ||
+                  (fulfillmentMode === "PRE_ORDER" &&
+                    !isOperationallyClosed &&
+                    !isOutOfZone)) && (
+                  <div className="flex items-center justify-between gap-2">
+                    {fulfillmentMode === "NOW" ? (
+                      <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                        <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                        Kitchen Open
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-2 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
+                        <Clock className="h-3.5 w-3.5" />
+                        Pre-order, opens {formatPreOrderOpening(scheduledTime)}
+                      </span>
+                    )}
+                  </div>
+                )}
 
               {showLocationBanner && !showMapPicker && banner && (
                 <div
@@ -252,9 +305,6 @@ export default function CartDrawer() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold">
                         {address || "Location confirmed"}
-                      </p>
-                      <p className="font-mono text-[11px] text-neutral-400">
-                        {lat.toFixed(4)}, {lng.toFixed(4)}
                       </p>
                     </div>
                     <button
@@ -403,16 +453,23 @@ export default function CartDrawer() {
                             formatPrice(quote.subtotalKobo)}
                         </dd>
                       </div>
-                      <div className="flex justify-between text-neutral-500">
+                      <div className="flex items-center justify-between text-neutral-500">
                         <dt>
                           Delivery
                           {quote.deliveryDistanceKm
                             ? ` (${quote.deliveryDistanceKm} km)`
                             : ""}
                         </dt>
-                        <dd className="tabular-nums">
-                          {quote.deliveryFeeFormatted ||
-                            formatPrice(quote.deliveryFeeKobo)}
+                        <dd className="flex items-center gap-2 tabular-nums">
+                          {quote.deliveryFeeKobo === 0 && (
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                              Free
+                            </span>
+                          )}
+                          <span>
+                            {quote.deliveryFeeFormatted ||
+                              formatPrice(quote.deliveryFeeKobo)}
+                          </span>
                         </dd>
                       </div>
                       <div className="flex justify-between border-t border-neutral-200 pt-2.5 text-base font-black">

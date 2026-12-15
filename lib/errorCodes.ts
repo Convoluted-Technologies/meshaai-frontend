@@ -43,6 +43,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   ORDER_NOT_FOUND:          'Order not found. Please check the order code and try again.',
   INVALID_EXCHANGE_RATE:    'Foreign currency exchange rate unavailable for this checkout.',
   INVALID_CURRENCY:         'Invalid currency code. Please select a valid 3-letter currency code (e.g. NGN, USD).',
+  INVALID_RATE:             'Exchange rate must be strictly greater than zero.',
+  INVALID_RATE_SCALE:       'Exchange rate cannot exceed 8 decimal places.',
 
   // Riders & Delivery Fulfilment
   INVALID_CREDENTIALS:      'Incorrect phone number or PIN.',
