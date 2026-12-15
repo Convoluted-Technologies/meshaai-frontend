@@ -1,14 +1,14 @@
 export type OrderStatus =
   | 'PENDING_PAYMENT'
   | 'PAID'
+  | 'SCHEDULED'
   | 'CONFIRMED'
   | 'PREPARING'
   | 'OUT_FOR_DELIVERY'
   | 'DELIVERED'
   | 'CANCELLED'
   | 'EXPIRED'
-  | 'REFUNDED'
-  | 'FAILED_DELIVERY';
+  | 'REFUNDED';
 
 export type AdminRole = 'SUPER_ADMIN' | 'OPS';
 
@@ -25,6 +25,49 @@ export interface SelectedExtra {
   name: string;
   priceKobo: number;
   priceFormatted?: string;
+  quantity?: number;
+}
+
+export interface PresetPrepOption {
+  id: string;
+  name: string;
+}
+
+export interface PresetOptionGroup {
+  id: string;
+  name: string;
+  required: boolean;
+  defaultOptionId: string;
+  options: PresetPrepOption[];
+}
+
+export interface AdminPrepOption {
+  id: string;
+  name: string;
+  archived: boolean;
+}
+
+export interface AdminOptionGroup {
+  id: string;
+  name: string;
+  required: boolean;
+  defaultOptionId: string | null;
+  archived: boolean;
+  options: AdminPrepOption[];
+}
+
+export interface SelectedPrepOption {
+  groupId: string;
+  groupName?: string;
+  optionId: string;
+  optionName?: string;
+}
+
+export interface OrderItemOption {
+  groupId: string;
+  groupName: string;
+  optionId: string;
+  optionName: string;
 }
 
 export interface PresetMeal {
@@ -33,6 +76,8 @@ export interface PresetMeal {
   description: string;
   components: string[];
   extras?: PresetExtra[];
+  optionGroups?: PresetOptionGroup[];
+  optionGroupIds?: string[];
   priceKobo: number;
   priceFormatted?: string;   // e.g. "£3.50" — straight from backend, always correct currency
   currencyCode?: string;     // e.g. "GBP"
@@ -56,6 +101,7 @@ export interface OrderItem {
   unitPriceKobo: number;
   qty: number;
   extras?: SelectedExtra[];
+  options?: OrderItemOption[];
   extrasTotalKobo: number;
   totalKobo: number;
 }
@@ -92,15 +138,21 @@ export interface AuditTrail {
 export interface Order {
   id: string;
   code: string;
+  customerName?: string;
   phone: string;
   customerId?: string;
   items: OrderItem[];
   subtotalKobo: number;
   deliveryFeeKobo: number;
   totalKobo: number;
+  currency?: string;
+  totalFormatted?: string;
   location: OrderLocation;
   note?: string;
   status: OrderStatus;
+  paymentStatus?: OrderPaymentAttemptStatus | null;
+  deliveryMode?: string;
+  scheduledFor?: string;
   paymentTxRef: string;
   idempotencyKey?: string;
   rider?: RiderInfo;
@@ -108,41 +160,6 @@ export interface Order {
   auditTrail: AuditTrail[];
   createdAt: string;
   updatedAt: string;
-}
-
-export type PaymentStatus =
-  | 'INITIATED'
-  | 'SUCCESSFUL'
-  | 'FAILED'
-  | 'ABANDONED'
-  | 'REFUNDED'
-  | 'PARTIALLY_REFUNDED';
-
-export interface PaymentRecord {
-  id: string;
-  txRef: string;
-  flwRef?: string;
-  orderCode: string;
-  amountKobo: number;
-  currency: 'NGN';
-  status: PaymentStatus;
-  customerPhone: string;
-  checkoutUrl?: string;
-  paidAt?: string;
-  metadata?: Record<string, any>;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface RefundRecord {
-  id: string;
-  paymentId: string;
-  orderCode: string;
-  amountKobo: number;
-  reason: string;
-  flwRefundId?: string;
-  status: 'SUCCESS' | 'FAILED';
-  createdAt: string;
 }
 
 export interface CustomerUser {
@@ -194,6 +211,10 @@ export interface QuoteRequestItem {
   presetId: string;
   qty: number;
   extras?: SelectedExtra[];
+  options?: Array<{
+    groupId: string;
+    optionId: string;
+  }>;
 }
 
 export interface QuoteRequest {
@@ -202,15 +223,29 @@ export interface QuoteRequest {
     lat: number;
     lng: number;
   };
+  currency?: string;
+}
+
+export interface QuoteScheduledFor {
+  utc?: string;
+  local?: string;
 }
 
 export interface QuoteResponse {
+  quoteId?: string;
+  kitchenId?: number;
+  kitchenName?: string;
+  currency?: string;
+  mode?: 'NOW' | 'PRE_ORDER' | string;
+  scheduledFor?: QuoteScheduledFor;
+  expiresAt?: string;
   items: Array<{
     presetId: string;
     presetName: string;
     unitPriceKobo: number;
     qty: number;
     extras?: SelectedExtra[];
+    options?: OrderItemOption[];
     extrasTotalKobo: number;
     totalKobo: number;
     totalFormatted?: string;
@@ -221,7 +256,6 @@ export interface QuoteResponse {
   subtotalFormatted?: string;
   deliveryFeeFormatted?: string;
   grandTotalFormatted?: string;
-  currency?: string;
   deliveryDistanceKm?: number;
   isWithinZone: boolean;
   zoneMessage?: string;
@@ -311,6 +345,7 @@ export interface AuthTokenResponse {
 
 export interface Kitchen {
   id: number | string;
+  code?: string;
   name: string;
   latitude: number;
   longitude: number;
@@ -322,27 +357,86 @@ export interface Kitchen {
   operatorPhone: string;
   active: boolean;
   paused?: boolean;
+  alarmWebhookConfigured?: boolean;
+  maxRiders?: number;
 }
 
-export interface DeliveryFeeRule {
-  id?: number | string;
+export interface KitchenCreatePayload {
   name: string;
-  type: 'DISTANCE_BAND' | 'FREE_WINDOW';
+  latitude: number;
+  longitude: number;
+  timezone: string;
+  openTime: string;
+  closeTime: string;
+  radiusKm: number;
+  operatorName: string;
+  operatorPhone: string;
+  active: boolean;
+  paused?: boolean;
+  alarmWebhookUrl?: string;
+}
+
+export interface KitchenUpdatePayload {
+  name: string;
+  latitude: number;
+  longitude: number;
+  timezone: string;
+  openTime: string;
+  closeTime: string;
+  radiusKm: number;
+  operatorName: string;
+  operatorPhone: string;
+  active: boolean;
+  paused?: boolean;
+  alarmWebhookUrl?: string;
+}
+
+export type DeliveryFeeRuleType = 'DISTANCE_BAND' | 'FREE_WINDOW';
+
+export interface DeliveryFeeRule {
+  id: number;
+  name: string;
+  ruleType: DeliveryFeeRuleType;
   priority: number;
-  minDistanceKm?: number;
-  maxDistanceKm?: number;
-  feeAmount: number;
+  minDistanceKm?: number | null;
+  maxDistanceKm?: number | null;
+  amountMinor?: number | null;
   currency: string;
-  kitchenId: number | string;
-  windowStart?: string;
-  windowEnd?: string;
+  startTimeUtc?: string | null;
+  endTimeUtc?: string | null;
+  kitchenId?: number | null;
+  active: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface DeliveryFeeRuleCreatePayload {
+  name: string;
+  ruleType: DeliveryFeeRuleType;
+  priority?: number;
+  minDistanceKm?: number | null;
+  maxDistanceKm?: number | null;
+  amountMinor?: number | null;
+  currency?: string;
+  startTimeUtc?: string | null;
+  endTimeUtc?: string | null;
+  kitchenId?: number | null;
   active?: boolean;
 }
+
+export type DeliveryFeeRuleUpdatePayload = DeliveryFeeRuleCreatePayload;
 
 export interface ExchangeRate {
   currency: string;
   rateToNgn: number;
   updatedAt: string;
+}
+
+export interface RFCViolation {
+  field?: string;
+  pointer?: string;
+  message?: string;
+  defaultMessage?: string;
 }
 
 export interface RFCProblemDetails {
@@ -354,5 +448,331 @@ export interface RFCProblemDetails {
   code?: string;
   correlationId?: string;
   errors?: Record<string, string[]>;
+  violations?: RFCViolation[];
 }
+
+export interface QueuePrice {
+  amountMinor: number;
+  currency: string;
+  formatted: string;
+}
+
+export type QueueDeliveryMode = 'NOW' | 'PRE_ORDER';
+
+export interface QueueOrderModifier {
+  modifierId: string;
+  modifierName: string;
+  quantity: number;
+  unitPrice?: QueuePrice;
+  subtotal?: QueuePrice;
+}
+
+export interface QueueOrderItem {
+  presetId: string;
+  presetName: string;
+  quantity: number;
+  unitPrice?: QueuePrice;
+  subtotal?: QueuePrice;
+  modifiers?: QueueOrderModifier[];
+  options?: OrderItemOption[];
+}
+
+export interface QueueOrder {
+  id: number | string;
+  code: string;
+  status: string;
+  deliveryMode: QueueDeliveryMode;
+  viewOnly: boolean;
+  ageMinutes: number | null;
+  confirmedAt?: string | null;
+  scheduledFor?: string | null;
+  createdAt: string;
+  customerNote?: string | null;
+  kitchenId?: number;
+  kitchenName?: string | null;
+  items: QueueOrderItem[];
+  // Optional fields only if enriched/added in future backend versions
+  customerName?: string | null;
+  customerPhone?: string | null;
+  deliveryAddress?: string | null;
+  deliveryLandmark?: string | null;
+  subtotal?: QueuePrice;
+  deliveryFee?: QueuePrice;
+  total?: QueuePrice;
+}
+
+export interface QueueResponse {
+  orders: QueueOrder[];
+  nextOpeningAt: string | null;
+}
+
+// ─── Admin & Kitchen OPS Session Metadata (non-sensitive; JWTs live in httpOnly cookies) ─
+export interface AdminSessionUser {
+  id: number | string;
+  username: string;
+  email: string;
+  role: string;
+  kitchenId: number | null;
+}
+
+export interface AdminAuthRefreshResponse {
+  success: true;
+  admin: AdminSessionUser;
+}
+
+// ─── Kitchen-Scoped Riders (synced 1:1 with backend RiderDto / RiderCreateRequest) ───
+export interface RiderGuarantor {
+  fullName: string;
+  phone: string;
+  nin: string;
+}
+
+export interface Rider {
+  id: number;
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string;
+  phone: string;
+  email: string;
+  kitchenId: number;
+  kitchenName?: string | null;
+  nin: string;
+  guarantor?: RiderGuarantor | null;
+  active: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/**
+ * One-time creation/reset response shape returned by `POST /api/v1/admin/riders`
+ * and `POST /api/v1/admin/riders/{id}/reset-pin`.
+ * `generatedPin` is a 4-digit string (may start with `0`, e.g. `"0042"`) returned
+ * strictly once and never persisted in table state or browser storage.
+ */
+export interface RiderWithGeneratedPin extends Rider {
+  generatedPin?: string | null;
+}
+
+export interface RiderPinLoginPayload {
+  phone: string;
+  /** Exact 4-digit numeric string (preserves leading zeros, e.g. "0042"). */
+  pin: string;
+}
+
+export interface RiderCreatePayload {
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string;
+  phone: string;
+  email: string;
+  kitchenId?: number;
+  nin: string;
+  guarantor: RiderGuarantor;
+}
+
+// ─── Rider Portal Auth & Session (synced 1:1 with backend /api-docs/public) ──
+export interface RiderProfile {
+  id: number;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+  kitchenId: number;
+}
+
+export interface RiderOtpResponse {
+  phone: string;
+  message: string;
+  expiresInSeconds: number;
+}
+
+export interface RiderAuthTokenResponse {
+  accessToken: string;
+  refreshToken: string;
+  tokenType: string;
+  expiresIn: number;
+  rider: RiderProfile;
+}
+
+export interface RiderAuthVerifyResponse {
+  success: true;
+  rider: RiderProfile;
+}
+
+export type RiderTab = 'active' | 'transit' | 'completed';
+export type RiderPoolTab = RiderTab;
+
+// ─── Rider Delivery Pool & Actions (synced 1:1 with /api-docs/public) ────────
+export interface RiderPoolOrder {
+  id: number;
+  code: string;
+  status: OrderStatus;
+  customerName?: string | null;
+  customerPhone?: string | null;
+  deliveryAddress?: string | null;
+  deliveryLandmark?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  confirmedAt?: string | null;
+  createdAt?: string | null;
+}
+
+export interface RiderPoolResponse {
+  orders: RiderPoolOrder[];
+  nextOpeningAt: string | null;
+}
+
+export interface RiderDeliveredPayload {
+  latitude: number;
+  longitude: number;
+}
+
+export interface RiderCancelPayload {
+  reason: string;
+}
+
+export interface RiderOrderActionResponse {
+  order: RiderPoolOrder;
+}
+
+// ─── Customer & Admin Feedback (synced 1:1 with /api-docs/public & /admin) ──
+export type FeedbackCategory =
+  | 'GENERAL_ENQUIRY'
+  | 'COMPLAINT'
+  | 'SUGGESTION'
+  | 'COMPLIMENT';
+
+export interface FeedbackCreatePayload {
+  category: FeedbackCategory;
+  name: string;
+  email: string;
+  orderCode?: string;
+  subject: string;
+  message: string;
+}
+
+export interface FeedbackItem {
+  id: number;
+  category: FeedbackCategory;
+  name: string;
+  email: string;
+  orderCode?: string | null;
+  subject: string;
+  message: string;
+  customerId?: number | null;
+  createdAt: string;
+}
+
+export interface FeedbackPageResponse {
+  items: FeedbackItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  first: boolean;
+  last: boolean;
+  empty: boolean;
+}
+
+// ─── Customer Payment Return & Super Admin Payments / Refunds (OpenAPI 1:1) ──
+export type OrderPaymentAttemptStatus =
+  | 'INITIATED'
+  | 'PENDING'
+  | 'SUCCESSFUL'
+  | 'FAILED'
+  | 'ABANDONED'
+  | 'MISMATCH';
+
+export interface CustomerOrderStatusResponse {
+  code: string;
+  status: OrderStatus;
+  total?: {
+    amountMinor: number;
+    currency: string;
+    formatted: string;
+  } | null;
+  deliveryMode?: 'NOW' | 'PRE_ORDER' | string | null;
+  scheduledFor?: string | null;
+  paymentStatus?: OrderPaymentAttemptStatus | null;
+}
+
+export interface AdminPaymentTransaction {
+  id: number;
+  gateway: string;
+  reference: string;
+  orderCode: string;
+  kitchenId?: number | null;
+  expectedAmount: number;
+  expectedCurrency: string;
+  receivedAmount?: number | null;
+  receivedCurrency?: string | null;
+  gatewayTransactionId?: string | null;
+  gatewayStatus?: string | null;
+  checkoutUrl?: string | null;
+  status: OrderPaymentAttemptStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminPaymentTransactionPage {
+  items: AdminPaymentTransaction[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  first: boolean;
+  last: boolean;
+  empty: boolean;
+}
+
+export type AdminRefundStatus = 'PENDING' | 'COMPLETED' | 'FAILED';
+
+export interface AdminRefundRecord {
+  id: number;
+  orderCode: string;
+  requestKey?: string | null;
+  gateway: string;
+  paymentReference?: string | null;
+  gatewayTransactionId?: string | null;
+  gatewayRefundId?: string | null;
+  kitchenId?: number | null;
+  amount: number;
+  currency: string;
+  reason?: string | null;
+  status: AdminRefundStatus;
+  failureReason?: string | null;
+  createdAt: string;
+}
+
+export interface AdminRefundPage {
+  items: AdminRefundRecord[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  first: boolean;
+  last: boolean;
+  empty: boolean;
+}
+
+export interface AdminOrderRefundPayload {
+  amountMinor?: number;
+  reason?: string;
+}
+
+// ─── Admin Exchange Rates (synced 1:1 with AdminExchangeRateController) ────
+export interface AdminExchangeRate {
+  id: number;
+  baseCurrency: string;
+  quoteCurrency: string;
+  rate: number;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface AdminExchangeRateUpdatePayload {
+  rate: number;
+}
+
+
 

@@ -14,7 +14,7 @@
     "iconsax-react": "^0.0.8",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.82.0",
-    "next": "16.2.7",
+    "next": "16.4.5",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-leaflet": "^5.0.0"
@@ -29,5 +29,8 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "wrangler": "4.169.1"
+  },
+  "overrides": {
+    "ws": ">=8.23.0"
   }
 }

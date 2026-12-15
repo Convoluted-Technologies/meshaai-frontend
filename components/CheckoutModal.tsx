@@ -1,25 +1,50 @@
-'use client';
+"use client";
 
-import { useState, useEffect } from 'react';
-import dynamic from 'next/dynamic';
-import { useCart } from '@/context/CartContext';
-import { useRouter } from 'next/navigation';
-import { resolveErrorMessage } from '@/lib/errorCodes';
+import { useState, useEffect, useMemo, useRef } from "react";
+import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
+import {
+  X,
+  Zap,
+  KeyRound,
+  BadgeCheck,
+  MapPin,
+  Map as MapIcon,
+  Lock,
+  CreditCard,
+  Loader2,
+  AlertCircle,
+  Phone,
+  User,
+  Landmark,
+  StickyNote,
+  ArrowRight,
+  ArrowLeft,
+  Pencil,
+} from "lucide-react";
+import { useCart } from "@/context/CartContext";
+import { resolveErrorMessage } from "@/lib/errorCodes";
+import {
+  formatPrepOptionsLabel,
+  toQuoteOptionPayload,
+} from "@/lib/prepOptions";
 import {
   getStoredCustomerSession,
   storeCustomerSession,
   CustomerSession,
-} from '@/lib/api/backendClient';
+} from "@/lib/api/backendClient";
 
-// Dynamically import Leaflet map picker for client-only rendering
-const LeafletMapPicker = dynamic(() => import('@/components/LeafletMapPicker'), {
-  ssr: false,
-  loading: () => (
-    <div className="h-64 bg-slate-100 animate-pulse rounded-2xl flex items-center justify-center text-xs text-slate-400">
-      Loading OpenStreetMap…
-    </div>
-  ),
-});
+const LeafletMapPicker = dynamic(
+  () => import("@/components/LeafletMapPicker"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-64 animate-pulse rounded-2xl bg-neutral-100 grid place-items-center text-xs text-neutral-400">
+        Loading map…
+      </div>
+    ),
+  },
+);
 
 interface SavedLocationItem {
   id?: string;
@@ -32,17 +57,111 @@ interface SavedLocationItem {
 
 interface Props {
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess?: () => void;
 }
 
-type AuthTab = 'guest' | 'login';
-type Step = 'form' | 'submitting' | 'done';
+type AuthTab = "guest" | "login";
+type Stage = "details" | "review";
+type Step = "form" | "submitting" | "done";
 
-export default function CheckoutModal({ onClose, onSuccess }: Props) {
+const STAGES: { key: Stage; label: string }[] = [
+  { key: "details", label: "Your details" },
+  { key: "review", label: "Review & pay" },
+];
+
+const inputCls =
+  "w-full rounded-xl bg-neutral-50 px-4 py-3 text-sm text-neutral-900 ring-1 ring-neutral-200 outline-none transition placeholder:text-neutral-400 focus:bg-white focus:ring-2 focus:ring-[#e31b23]/50 disabled:opacity-60";
+
+const inputErrorCls =
+  "w-full rounded-xl bg-red-50/40 px-4 py-3 text-sm text-neutral-900 ring-2 ring-[#e31b23]/70 outline-none transition placeholder:text-neutral-400 focus:bg-white focus:ring-2 focus:ring-[#e31b23] disabled:opacity-60";
+
+// Nigerian local phone number format: strictly 11 digits (e.g. 08012345678)
+const REQUIRED_PHONE_DIGITS = 11;
+
+/**
+ * Strips non-digit characters and enforces an 11-digit ceiling.
+ * Normalizes pasted/stored +234XXXXXXXXXX numbers to local 0XXXXXXXXXX format.
+ */
+function normalizePhoneInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("234") && digits.length === 13) {
+    return `0${digits.slice(3)}`;
+  }
+  return digits.slice(0, REQUIRED_PHONE_DIGITS);
+}
+
+function Field({
+  label,
+  icon: Icon,
+  required,
+  hint,
+  children,
+}: {
+  label: string;
+  icon?: React.ComponentType<{ className?: string }>;
+  required?: boolean;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <label className="flex items-center gap-1.5 text-sm font-semibold text-neutral-800">
+        {Icon && <Icon className="h-4 w-4 text-neutral-400" />}
+        <span>
+          {label}
+          {required && (
+            <span
+              className="ml-0.5 font-bold text-[#e31b23]"
+              aria-hidden="true"
+            >
+              *
+            </span>
+          )}
+        </span>
+        {hint && (
+          <span className="text-xs font-normal text-neutral-400">{hint}</span>
+        )}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+function SummaryRow({
+  icon: Icon,
+  label,
+  value,
+  mono,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-neutral-400" />
+      <div className="min-w-0 flex-1">
+        <p className="text-xs text-neutral-400">{label}</p>
+        <p
+          className={`break-words text-sm font-semibold text-neutral-900 ${
+            mono ? "font-mono" : ""
+          }`}
+        >
+          {value}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export default function CheckoutModal({ onClose }: Props) {
   const router = useRouter();
   const {
     cart,
     quote,
+    refreshQuote,
+    currency,
     formatPrice,
     lat,
     lng,
@@ -57,66 +176,127 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
     setNote,
   } = useCart();
 
-  // Session & customer state
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  const [stage, setStage] = useState<Stage>("details");
+  const [attemptedContinue, setAttemptedContinue] = useState(false);
+
   const [session, setSession] = useState<CustomerSession | null>(null);
-  const [authTab, setAuthTab] = useState<AuthTab>('guest');
+  const [authTab, setAuthTab] = useState<AuthTab>("guest");
 
-  // Form fields
-  const [name, setName] = useState('');
-  const [phone, setPhoneLocal] = useState('');
-  const [address, setAddressLocal] = useState('');
-  const [landmark, setLandmarkLocal] = useState('');
-  const [note, setNoteLocal] = useState('');
+  const [name, setName] = useState("");
+  const [phone, setPhoneLocal] = useState("");
+  const [address, setAddressLocal] = useState("");
+  const [landmark, setLandmarkLocal] = useState("");
+  const [note, setNoteLocal] = useState("");
 
-  // Login form fields (for returning customer)
-  const [loginIdentifier, setLoginIdentifier] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
+  const [loginIdentifier, setLoginIdentifier] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
-  const [loginError, setLoginError] = useState('');
+  const [loginError, setLoginError] = useState("");
 
-  // OTP state (for guest / new checkout)
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpValue, setOtpValue] = useState('');
-  const [devOtp, setDevOtp] = useState('');
-  const [otpVerified, setOtpVerified] = useState(false);
-  const [otpLoading, setOtpLoading] = useState(false);
-  const [otpError, setOtpError] = useState('');
+  // Customer confirms riders can reach them on this number (replaces OTP for now)
+  const [phoneConfirmed, setPhoneConfirmed] = useState(false);
 
-  // Saved addresses
   const [savedAddresses, setSavedAddresses] = useState<SavedLocationItem[]>([]);
-  const [selectedAddressId, setSelectedAddressId] = useState<string>('custom');
+  const [selectedAddressId, setSelectedAddressId] = useState<string>("custom");
   const [loadingAddresses, setLoadingAddresses] = useState(false);
 
-  // Map picker modal toggle
   const [showMapPicker, setShowMapPicker] = useState(false);
 
-  // Submission
-  const [step, setStep] = useState<Step>('form');
-  const [submitError, setSubmitError] = useState('');
+  const [step, setStep] = useState<Step>("form");
+  const [submitError, setSubmitError] = useState("");
+  const [pendingOrder, setPendingOrder] = useState<{
+    code: string;
+    phone: string;
+  } | null>(null);
+  const draftIdempotencyRef = useRef<{
+    fingerprint: string;
+    key: string;
+  } | null>(null);
 
-  // Load customer session on mount
+  // Hold a single Idempotency-Key across transient retries until cart, address, coords, currency, or quoteId change
+  const cartFingerprint = useMemo(() => {
+    return Object.entries(cart)
+      .filter(([, l]) => l.qty > 0)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, l]) => `${k}:${l.qty}`)
+      .join("|");
+  }, [cart]);
+
+  const draftFingerprint = useMemo(() => {
+    return `${cartFingerprint}::${lat}::${lng}::${address.trim()}::${quote?.quoteId || ""}::${currency}`;
+  }, [cartFingerprint, lat, lng, address, quote?.quoteId, currency]);
+
+  const lastCartFingerprintRef = useRef<string>(cartFingerprint);
+
+  useEffect(() => {
+    if (draftIdempotencyRef.current?.fingerprint !== draftFingerprint) {
+      const nextKey =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `idem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      draftIdempotencyRef.current = {
+        fingerprint: draftFingerprint,
+        key: nextKey,
+      };
+    }
+    if (lastCartFingerprintRef.current !== cartFingerprint) {
+      lastCartFingerprintRef.current = cartFingerprint;
+      queueMicrotask(() => setPendingOrder(null));
+    }
+  }, [draftFingerprint, cartFingerprint]);
+
+  const isFormLocked = step === "submitting";
+  const phoneDigits = phone.replace(/\D/g, "");
+  const phoneLooksValid = phoneDigits.length === REQUIRED_PHONE_DIGITS;
+  const nameInvalid = attemptedContinue && !name.trim();
+  const phoneInvalid = attemptedContinue && (!phone.trim() || !phoneLooksValid);
+  const addressInvalid = attemptedContinue && !address.trim();
+
+  const totalLabel = quote
+    ? quote.grandTotalFormatted || formatPrice(quote.grandTotalKobo)
+    : "";
+  const stageIndex = STAGES.findIndex((s) => s.key === stage);
+
   useEffect(() => {
     const s = getStoredCustomerSession();
     if (s && s.token) {
       setSession(s);
       if (s.name) setName(s.name);
-      if (s.phone) setPhoneLocal(s.phone);
+      if (s.phone) setPhoneLocal(normalizePhoneInput(s.phone));
       if (s.address) setAddressLocal(s.address);
       if (s.landmark) setLandmarkLocal(s.landmark);
-      setOtpVerified(true);
       fetchSavedAddresses(s.token);
     } else {
-      // Use cart state defaults if available
-      if (cartPhone) setPhoneLocal(cartPhone);
+      if (cartPhone) setPhoneLocal(normalizePhoneInput(cartPhone));
       if (cartAddress) setAddressLocal(cartAddress);
       if (cartLandmark) setLandmarkLocal(cartLandmark);
     }
   }, [cartPhone, cartAddress, cartLandmark]);
 
+  // Escape to close + lock page scroll
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) =>
+      e.key === "Escape" && !isFormLocked && onClose();
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [isFormLocked, onClose]);
+
+  // Reset modal body scroll whenever the step changes
+  useEffect(() => {
+    bodyRef.current?.scrollTo({ top: 0 });
+  }, [stage]);
+
   async function fetchSavedAddresses(token: string) {
     setLoadingAddresses(true);
     try {
-      const res = await fetch('/api/me/locations', {
+      const res = await fetch("/api/me/locations", {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
@@ -127,7 +307,7 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
         setSavedAddresses(list);
         if (list.length > 0 && !address) {
           const first = list[0];
-          setSelectedAddressId(first.id || '0');
+          setSelectedAddressId(first.id || "0");
           setAddressLocal(first.address);
           if (first.landmark) setLandmarkLocal(first.landmark);
           if (first.latitude && first.longitude) {
@@ -143,20 +323,18 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
     }
   }
 
-  // ── Returning Customer Login (No OTP required) ──────────────────────────
   async function handleLoginSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!loginIdentifier.trim() || !loginPassword) {
-      setLoginError('Please enter your email/phone and password.');
+      setLoginError("Please enter your email/phone and password.");
       return;
     }
-    setLoginError('');
+    setLoginError("");
     setLoginLoading(true);
-
     try {
-      const res = await fetch('/api/auth/customer-login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("/api/auth/customer-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           identifier: loginIdentifier.trim(),
           password: loginPassword,
@@ -165,8 +343,8 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
       const data = await res.json();
       if (res.ok && data.token) {
         const userSession: CustomerSession = {
-          id: data.customer?.id || '',
-          name: data.customer?.name || '',
+          id: data.customer?.id || "",
+          name: data.customer?.name || "",
           phone: data.customer?.phone || loginIdentifier,
           email: data.customer?.email,
           token: data.token,
@@ -174,80 +352,18 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
         storeCustomerSession(userSession);
         setSession(userSession);
         setName(userSession.name);
-        setPhoneLocal(userSession.phone);
-        setOtpVerified(true);
+        setPhoneLocal(normalizePhoneInput(userSession.phone));
+        setPhoneConfirmed(false);
         fetchSavedAddresses(data.token);
       } else {
-        setLoginError(resolveErrorMessage(data, 'Invalid credentials. Please try again.'));
+        setLoginError(
+          resolveErrorMessage(data, "Invalid credentials. Please try again."),
+        );
       }
     } catch {
-      setLoginError('Network error. Please try again.');
+      setLoginError("Network error. Please try again.");
     } finally {
       setLoginLoading(false);
-    }
-  }
-
-  // ── Guest OTP flow ───────────────────────────────────────────────────────
-  async function handleSendOTP() {
-    if (!phone.trim()) {
-      setOtpError('Please enter your phone number first.');
-      return;
-    }
-    setOtpError('');
-    setOtpLoading(true);
-    try {
-      const res = await fetch('/api/auth/otp/request', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setOtpSent(true);
-        if (data.devOtp) setDevOtp(data.devOtp);
-      } else {
-        setOtpError(resolveErrorMessage(data, 'Failed to send OTP. Try again.'));
-      }
-    } catch {
-      setOtpError('Network error. Please try again.');
-    } finally {
-      setOtpLoading(false);
-    }
-  }
-
-  async function handleVerifyOTP() {
-    if (!otpValue.trim()) {
-      setOtpError('Please enter the OTP code.');
-      return;
-    }
-    setOtpError('');
-    setOtpLoading(true);
-    try {
-      const res = await fetch('/api/auth/otp/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone, otp: otpValue, name }),
-      });
-      const data = await res.json();
-      if (res.ok && data.token) {
-        setOtpVerified(true);
-        const newSession: CustomerSession = {
-          id: data.customer?.id || '',
-          name: data.customer?.name || name,
-          phone,
-          token: data.token,
-          address,
-          landmark,
-        };
-        storeCustomerSession(newSession);
-        setSession(newSession);
-      } else {
-        setOtpError(resolveErrorMessage(data, 'Incorrect OTP. Please try again.'));
-      }
-    } catch {
-      setOtpError('Network error verifying OTP.');
-    } finally {
-      setOtpLoading(false);
     }
   }
 
@@ -261,29 +377,98 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
     }
   }
 
-  // ── Place order & forward to Flutterwave ─────────────────────────────────
+  /**
+   * Validates all compulsory Step 1 fields before allowing progression to Step 2
+   * or order submission. Returns an error message, or "" when valid.
+   */
+  function validateDetails(): string {
+    if (!name.trim()) return "Please enter your full name.";
+    if (!phone.trim()) return "Please enter your phone number.";
+    if (!phoneLooksValid) return "Please enter a valid phone number.";
+    if (!phoneConfirmed) {
+      return "Please confirm that riders can call you on this number.";
+    }
+    if (!address.trim()) return "Please enter or select a delivery address.";
+    return "";
+  }
+
+  function handleContinue() {
+    setAttemptedContinue(true);
+    const err = validateDetails();
+    if (err) {
+      setSubmitError(err);
+      return;
+    }
+    setSubmitError("");
+    setStage("review");
+  }
+
+  function handleBack() {
+    if (pendingOrder) return;
+    setSubmitError("");
+    setStage("details");
+  }
+
+  /**
+   * Calls POST /api/payments/initialize for a created PENDING_PAYMENT order.
+   * Leaves cart intact on redirect so `/orders/[code]/status` handles `clearCart()`
+   * strictly after payment confirmation (preserving the cart on failures/expiry).
+   */
+  async function initiatePaymentForOrder(
+    orderCode: string,
+    customerPhone: string,
+  ) {
+    setPendingOrder({ code: orderCode, phone: customerPhone });
+    setStep("submitting");
+    setSubmitError("");
+
+    try {
+      const payRes = await fetch("/api/payments/initialize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderCode }),
+      });
+      const payData = await payRes.json().catch(() => ({}));
+
+      if (payRes.ok && payData.checkoutUrl) {
+        window.location.href = payData.checkoutUrl;
+        return;
+      }
+
+      setSubmitError(
+        resolveErrorMessage(
+          payData,
+          `Order #${orderCode} was created, but payment could not be initialized. Please retry payment or track your order.`,
+        ),
+      );
+      setStep("form");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Network error";
+      setSubmitError(
+        `Order #${orderCode} was created, but payment setup failed (${msg}). Please retry payment or track your order.`,
+      );
+      setStep("form");
+    }
+  }
+
   async function handlePlaceOrder() {
-    if (!name.trim()) {
-      setSubmitError('Please enter your full name.');
-      return;
-    }
-    if (!phone.trim()) {
-      setSubmitError('Please enter your phone number.');
-      return;
-    }
-    if (!otpVerified) {
-      setSubmitError('Please complete phone verification or sign in to continue.');
-      return;
-    }
-    if (!address.trim()) {
-      setSubmitError('Please enter or select a delivery address.');
+    if (pendingOrder) {
+      await initiatePaymentForOrder(pendingOrder.code, pendingOrder.phone);
       return;
     }
 
-    setStep('submitting');
-    setSubmitError('');
+    // Enforce compulsory fields even if state changed after Step 1
+    setAttemptedContinue(true);
+    const err = validateDetails();
+    if (err) {
+      setSubmitError(err);
+      setStage("details");
+      return;
+    }
 
-    // Sync context state
+    setStep("submitting");
+    setSubmitError("");
+
     setPhone(phone);
     setAddress(address);
     setLandmark(landmark);
@@ -298,517 +483,704 @@ export default function CheckoutModal({ onClose, onSuccess }: Props) {
       setLng(resolvedLng);
     }
 
-    const items = Object.entries(cart)
-      .filter(([_, l]) => l.qty > 0)
-      .map(([presetId, l]) => ({ presetId, qty: l.qty, extras: l.extras }));
+    const items = Object.values(cart)
+      .filter((l) => l.qty > 0)
+      .map((l) => ({
+        presetId: l.presetId,
+        qty: l.qty,
+        extras: l.extras,
+        options: toQuoteOptionPayload(l.options),
+      }));
 
     try {
-      const idempotencyKey = `idem_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const idempotencyKey =
+        draftIdempotencyRef.current?.fingerprint === draftFingerprint
+          ? draftIdempotencyRef.current.key
+          : typeof crypto !== "undefined" &&
+              typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `idem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
+      draftIdempotencyRef.current = {
+        fingerprint: draftFingerprint,
+        key: idempotencyKey,
+      };
+
       const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'Idempotency-Key': idempotencyKey,
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
       };
       const token = session?.token;
-      if (token) headers['Authorization'] = `Bearer ${token}`;
+      if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      const orderRes = await fetch('/api/orders', {
-        method: 'POST',
+      const orderRes = await fetch("/api/orders", {
+        method: "POST",
         headers,
         body: JSON.stringify({
-          name,
-          phone,
+          name: name.trim(),
+          phone: phone.trim(),
           customerId: session?.id || undefined,
           items,
-          location: { lat: resolvedLat, lng: resolvedLng, address, landmark },
-          note,
+          location: {
+            lat: resolvedLat,
+            lng: resolvedLng,
+            address: address.trim(),
+            landmark: landmark.trim(),
+          },
+          note: note.trim(),
+          currency,
+          ...(quote?.quoteId ? { quoteId: quote.quoteId } : {}),
         }),
       });
 
-      const orderData = await orderRes.json();
+      const orderData = await orderRes.json().catch(() => ({}));
       if (!orderRes.ok) {
-        setSubmitError(resolveErrorMessage(orderData, 'Failed to create order.'));
-        setStep('form');
+        if (
+          orderData?.code === "QUOTE_EXPIRED" ||
+          orderData?.errorCode === "QUOTE_EXPIRED"
+        ) {
+          refreshQuote();
+        }
+        setSubmitError(
+          resolveErrorMessage(orderData, "Failed to create order."),
+        );
+        setStep("form");
         return;
       }
 
       const createdOrder = orderData.order;
 
-      // Update session storage
       storeCustomerSession({
-        name,
-        phone,
-        address,
-        landmark,
-        id: session?.id || createdOrder?.customerId || '',
+        name: name.trim(),
+        phone: phone.trim(),
+        address: address.trim(),
+        landmark: landmark.trim(),
+        id: session?.id || createdOrder?.customerId || "",
       });
 
-      // Optionally save to customer address book in background
-      if (token && address) {
-        fetch('/api/me/locations', {
-          method: 'POST',
+      if (token && address.trim()) {
+        fetch("/api/me/locations", {
+          method: "POST",
           headers: {
-            'Content-Type': 'application/json',
+            "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
-            address,
-            landmark,
+            address: address.trim(),
+            landmark: landmark.trim(),
             latitude: resolvedLat,
             longitude: resolvedLng,
           }),
         }).catch(() => {});
       }
 
-      // Initialize Flutterwave payment
-      const payRes = await fetch('/api/payments/initialize', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderCode: createdOrder.code }),
-      });
-      const payData = await payRes.json();
-
-      if (payRes.ok && payData.checkoutUrl) {
-        window.location.href = payData.checkoutUrl;
-      } else {
-        onSuccess();
-        router.push(`/orders/track?code=${createdOrder.code}&phone=${encodeURIComponent(phone)}`);
-      }
-    } catch (err: any) {
-      setSubmitError('Network error: ' + err.message);
-      setStep('form');
+      await initiatePaymentForOrder(createdOrder.code, phone.trim());
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Unexpected error";
+      setSubmitError("Network error: " + msg);
+      setStep("form");
     }
   }
 
-  const isFormLocked = step === 'submitting';
+  const radioCard = (selected: boolean) =>
+    `flex w-full cursor-pointer items-start gap-3 rounded-2xl p-3.5 text-left ring-1 transition ${
+      selected
+        ? "bg-[#e31b23]/5 ring-2 ring-[#e31b23]"
+        : "bg-white ring-neutral-200 hover:ring-neutral-300"
+    }`;
 
   return (
     <>
-      {/* Backdrop */}
       <div
-        className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm"
         onClick={!isFormLocked ? onClose : undefined}
       />
 
-      {/* Modal Card */}
-      <div className="fixed inset-x-0 bottom-0 z-[70] max-h-[94vh] overflow-y-auto rounded-t-3xl bg-white shadow-2xl md:inset-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-full md:max-w-lg md:rounded-3xl md:max-h-[90vh] border border-slate-100">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Checkout"
+        className="fixed inset-x-0 bottom-0 z-[70] flex max-h-[94vh] flex-col overflow-hidden rounded-t-[32px] bg-white shadow-2xl md:inset-auto md:left-1/2 md:top-1/2 md:max-h-[90vh] md:w-full md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-[32px]"
+      >
         {/* Header */}
-        <div className="sticky top-0 bg-white/95 backdrop-blur-md px-4 sm:px-6 pt-5 pb-3 border-b border-slate-100 flex items-center justify-between rounded-t-3xl z-10">
-          <div>
-            <h2 className="text-xl font-black text-slate-900 tracking-tight">Checkout</h2>
-            {quote && (
-              <p className="text-xs text-slate-500 mt-0.5">
-                Total: <span className="font-black text-[#e31b23]">{quote.grandTotalFormatted || formatPrice(quote.grandTotalKobo)}</span>
+        <div className="border-b border-neutral-100 px-5 pb-4 pt-4 sm:px-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-xl font-black tracking-tight text-neutral-900">
+                Checkout
+              </h2>
+              <p className="text-xs text-neutral-500">
+                Step {stageIndex + 1} of {STAGES.length} ·{" "}
+                {STAGES[stageIndex].label}
               </p>
+            </div>
+            {!isFormLocked && (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close"
+                className="grid h-10 w-10 place-items-center rounded-full bg-neutral-100 text-neutral-600 transition hover:bg-neutral-200"
+              >
+                <X className="h-5 w-5" />
+              </button>
             )}
           </div>
-          {!isFormLocked && (
-            <button
-              onClick={onClose}
-              className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold flex items-center justify-center text-sm transition-colors"
-            >
-              ✕
-            </button>
+
+          {/* Step progress bar */}
+          <div className="mt-3 flex gap-1.5" aria-hidden="true">
+            {STAGES.map((s, i) => (
+              <div
+                key={s.key}
+                className={`h-1 flex-1 rounded-full transition-colors ${
+                  i <= stageIndex ? "bg-[#e31b23]" : "bg-neutral-200"
+                }`}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Body */}
+        <div
+          ref={bodyRef}
+          className="flex-1 space-y-6 overflow-y-auto p-5 sm:p-6"
+        >
+          {stage === "details" && (
+            <>
+              {/* Account */}
+              {!session ? (
+                <div className="rounded-2xl bg-neutral-50 p-4 ring-1 ring-neutral-200/70">
+                  <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-neutral-200/70 p-1 text-xs font-semibold">
+                    {(
+                      [
+                        ["guest", "Quick checkout", Zap],
+                        ["login", "I have an account", KeyRound],
+                      ] as const
+                    ).map(([key, label, Icon]) => {
+                      const isDisabled = key === "login";
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          disabled={isDisabled}
+                          aria-disabled={isDisabled}
+                          onClick={() => {
+                            if (!isDisabled) setAuthTab(key);
+                          }}
+                          className={`flex items-center justify-center gap-1.5 rounded-lg py-2 transition ${
+                            isDisabled
+                              ? "cursor-not-allowed text-neutral-400 opacity-50"
+                              : authTab === key
+                                ? "bg-white text-neutral-900 shadow-sm"
+                                : "text-neutral-500 hover:text-neutral-800"
+                          }`}
+                        >
+                          <Icon className="h-3.5 w-3.5" />
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {authTab === "login" && (
+                    <form onSubmit={handleLoginSubmit} className="space-y-3">
+                      <input
+                        type="text"
+                        placeholder="Email or phone number"
+                        value={loginIdentifier}
+                        onChange={(e) => setLoginIdentifier(e.target.value)}
+                        className={inputCls}
+                      />
+                      <input
+                        type="password"
+                        placeholder="Password"
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        className={inputCls}
+                      />
+                      {loginError && (
+                        <p className="text-xs font-medium text-[#e31b23]">
+                          {loginError}
+                        </p>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={loginLoading}
+                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-neutral-900 py-3 text-sm font-semibold text-white transition hover:bg-neutral-700 disabled:opacity-60"
+                      >
+                        {loginLoading && (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        )}
+                        {loginLoading
+                          ? "Signing in…"
+                          : "Sign in and load saved addresses"}
+                      </button>
+                    </form>
+                  )}
+                </div>
+              ) : (
+                <div className="flex items-center justify-between rounded-2xl bg-emerald-50 p-3.5 ring-1 ring-emerald-200/70">
+                  <div className="flex items-center gap-3">
+                    <BadgeCheck className="h-6 w-6 text-emerald-600" />
+                    <div>
+                      <p className="text-sm font-semibold text-emerald-900">
+                        Signed in as {session.name || "Customer"}
+                      </p>
+                      <p className="font-mono text-xs text-emerald-700/80">
+                        {session.phone}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSession(null);
+                      setPhoneConfirmed(false);
+                    }}
+                    className="text-xs font-semibold text-neutral-500 underline hover:text-neutral-800"
+                  >
+                    Switch account
+                  </button>
+                </div>
+              )}
+
+              {/* Contact */}
+              <div className="space-y-4">
+                <Field label="Full name" icon={User} required>
+                  <input
+                    type="text"
+                    required
+                    aria-required="true"
+                    aria-invalid={nameInvalid}
+                    placeholder="e.g. Adaeze Okonkwo"
+                    value={name}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      if (submitError) setSubmitError("");
+                    }}
+                    disabled={isFormLocked}
+                    className={nameInvalid ? inputErrorCls : inputCls}
+                  />
+                </Field>
+
+                <Field label="Phone number" icon={Phone} required>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={REQUIRED_PHONE_DIGITS}
+                    required
+                    aria-required="true"
+                    aria-invalid={phoneInvalid}
+                    placeholder="08012345678"
+                    value={phone}
+                    onChange={(e) => {
+                      const next = normalizePhoneInput(e.target.value);
+                      setPhoneLocal(next);
+                      // Any change to the number means they must confirm again
+                      if (next !== phone) setPhoneConfirmed(false);
+                      if (submitError) setSubmitError("");
+                    }}
+                    disabled={isFormLocked}
+                    className={`${phoneInvalid ? inputErrorCls : inputCls} font-mono`}
+                  />
+
+                  {phoneLooksValid && (
+                    <label
+                      className={`mt-2 flex cursor-pointer items-start gap-3 rounded-2xl p-3.5 ring-1 transition ${
+                        phoneConfirmed
+                          ? "bg-emerald-50 ring-2 ring-emerald-500"
+                          : attemptedContinue && !phoneConfirmed
+                            ? "bg-red-50 ring-2 ring-[#e31b23]"
+                            : "bg-[#e31b23]/5 ring-[#e31b23]/20"
+                      } ${isFormLocked ? "pointer-events-none opacity-60" : ""}`}
+                    >
+                      <input
+                        type="checkbox"
+                        required
+                        aria-required="true"
+                        checked={phoneConfirmed}
+                        onChange={(e) => {
+                          setPhoneConfirmed(e.target.checked);
+                          if (submitError) setSubmitError("");
+                        }}
+                        disabled={isFormLocked}
+                        className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[#e31b23]"
+                      />
+                      <span className="space-y-1">
+                        <span className="block text-sm text-neutral-700">
+                          A Rider will call me on this number:{" "}
+                          <strong className="font-mono text-neutral-900">
+                            {phone.trim()}
+                          </strong>
+                        </span>
+                        <span className="block text-sm font-semibold text-neutral-900">
+                          I agree to pick up calls from riders on this number{" "}
+                          <span
+                            className="font-bold text-[#e31b23]"
+                            aria-hidden="true"
+                          >
+                            *
+                          </span>
+                        </span>
+                      </span>
+                    </label>
+                  )}
+                </Field>
+              </div>
+
+              {/* Delivery location */}
+              <div className="space-y-4">
+                {loadingAddresses && (
+                  <p className="flex items-center gap-2 text-xs text-neutral-400">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading
+                    saved addresses…
+                  </p>
+                )}
+
+                {savedAddresses.length > 0 && (
+                  <Field label="Deliver to" icon={MapPin} required>
+                    <div className="space-y-2">
+                      {savedAddresses.map((item, idx) => {
+                        const idStr = item.id || String(idx);
+                        const selected = selectedAddressId === idStr;
+                        return (
+                          <button
+                            type="button"
+                            key={idStr}
+                            onClick={() => handleSelectSavedAddress(item)}
+                            className={radioCard(selected)}
+                          >
+                            <span
+                              className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full ring-2 ${selected ? "ring-[#e31b23]" : "ring-neutral-300"}`}
+                            >
+                              {selected && (
+                                <span className="h-2.5 w-2.5 rounded-full bg-[#e31b23]" />
+                              )}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-sm font-semibold text-neutral-900">
+                                {item.label || "Saved location"}
+                              </span>
+                              <span className="block truncate text-xs text-neutral-600">
+                                {item.address}
+                              </span>
+                              {item.landmark && (
+                                <span className="block text-xs text-neutral-400">
+                                  Near {item.landmark}
+                                </span>
+                              )}
+                            </span>
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedAddressId("custom")}
+                        className={radioCard(selectedAddressId === "custom")}
+                      >
+                        <span
+                          className={`grid h-5 w-5 shrink-0 place-items-center rounded-full ring-2 ${selectedAddressId === "custom" ? "ring-[#e31b23]" : "ring-neutral-300"}`}
+                        >
+                          {selectedAddressId === "custom" && (
+                            <span className="h-2.5 w-2.5 rounded-full bg-[#e31b23]" />
+                          )}
+                        </span>
+                        <span className="text-sm font-semibold text-neutral-700">
+                          Use a different address
+                        </span>
+                      </button>
+                    </div>
+                  </Field>
+                )}
+
+                {(savedAddresses.length === 0 ||
+                  selectedAddressId === "custom") && (
+                  <Field label="Delivery address" icon={MapPin} required>
+                    <div className="space-y-3">
+                      <input
+                        type="text"
+                        required
+                        aria-required="true"
+                        aria-invalid={addressInvalid}
+                        placeholder="Street, building or area"
+                        value={address}
+                        onChange={(e) => {
+                          setAddressLocal(e.target.value);
+                          if (submitError) setSubmitError("");
+                        }}
+                        disabled={isFormLocked}
+                        className={addressInvalid ? inputErrorCls : inputCls}
+                      />
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowMapPicker(!showMapPicker)}
+                          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-[#e31b23] ring-1 ring-[#e31b23]/30 transition hover:bg-[#e31b23]/5"
+                        >
+                          <MapIcon className="h-3.5 w-3.5" />
+                          {showMapPicker ? "Hide map" : "Pick on map"}
+                        </button>
+                      </div>
+
+                      {showMapPicker && (
+                        <div className="space-y-2 overflow-hidden rounded-2xl bg-neutral-50 p-3 ring-1 ring-neutral-200">
+                          <p className="text-xs text-neutral-500">
+                            Tap the map to set your exact delivery spot.
+                          </p>
+                          <LeafletMapPicker
+                            initialLat={lat || 9.0765}
+                            initialLng={lng || 7.3986}
+                            onLocationSelected={(
+                              resLat,
+                              resLng,
+                              resAddress,
+                            ) => {
+                              setLat(resLat);
+                              setLng(resLng);
+                              setAddressLocal(resAddress);
+                              if (submitError) setSubmitError("");
+                            }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </Field>
+                )}
+
+                <Field label="Landmark" icon={Landmark} hint="Optional">
+                  <input
+                    type="text"
+                    placeholder="e.g. Opposite City Park, beside GTBank"
+                    value={landmark}
+                    onChange={(e) => setLandmarkLocal(e.target.value)}
+                    disabled={isFormLocked}
+                    className={inputCls}
+                  />
+                </Field>
+              </div>
+            </>
+          )}
+
+          {stage === "review" && (
+            <>
+              {/* Delivery details summary from Step 1 */}
+              <div className="space-y-4 rounded-2xl bg-neutral-50 p-4 ring-1 ring-neutral-200/70">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-neutral-900">
+                    Delivery details
+                  </h3>
+                  {!pendingOrder && (
+                    <button
+                      type="button"
+                      onClick={handleBack}
+                      disabled={isFormLocked}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#e31b23] hover:underline disabled:opacity-50"
+                    >
+                      <Pencil className="h-3 w-3" /> Edit
+                    </button>
+                  )}
+                </div>
+                <SummaryRow icon={User} label="Name" value={name.trim()} />
+                <SummaryRow
+                  icon={Phone}
+                  label="Phone"
+                  value={phone.trim()}
+                  mono
+                />
+                <SummaryRow
+                  icon={MapPin}
+                  label="Delivery address"
+                  value={address.trim()}
+                />
+                {landmark.trim() && (
+                  <SummaryRow
+                    icon={Landmark}
+                    label="Landmark"
+                    value={landmark.trim()}
+                  />
+                )}
+              </div>
+
+              {/* Order Summary from backend-resolved quote.items (preserves meal prep choices & extras) */}
+              {quote && quote.items && quote.items.length > 0 && (
+                <div
+                  aria-label="Order summary"
+                  className="space-y-2.5 rounded-2xl bg-neutral-50 p-4 ring-1 ring-neutral-200/70"
+                >
+                  <h3 className="text-sm font-bold text-neutral-900">
+                    Order summary
+                  </h3>
+                  <ul className="divide-y divide-neutral-200/70">
+                    {quote.items.map((item, idx) => {
+                      const prepLabel = formatPrepOptionsLabel(item.options);
+                      const extrasLabel = (item.extras || [])
+                        .map((ex) => ex.name)
+                        .filter(Boolean)
+                        .join(", ");
+
+                      return (
+                        <li
+                          key={`${item.presetId}-${idx}`}
+                          className="py-2 first:pt-0 last:pb-0"
+                        >
+                          <div className="flex items-baseline justify-between gap-3 text-xs">
+                            <span className="font-bold text-neutral-900">
+                              {item.qty}× {item.presetName}
+                            </span>
+                            <span className="shrink-0 font-mono font-bold tabular-nums text-neutral-700">
+                              {item.totalFormatted ||
+                                formatPrice(item.totalKobo)}
+                            </span>
+                          </div>
+                          {prepLabel && (
+                            <p className="mt-0.5 pl-4 text-[11px] font-medium leading-snug text-neutral-600">
+                              {prepLabel}
+                            </p>
+                          )}
+                          {extrasLabel && (
+                            <p className="mt-0.5 pl-4 text-[11px] leading-snug text-neutral-500">
+                              + {extrasLabel}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+
+              <Field label="Optional note" icon={StickyNote}>
+                <textarea
+                  placeholder="e.g. Call when you reach the gate"
+                  value={note}
+                  onChange={(e) => setNoteLocal(e.target.value)}
+                  rows={3}
+                  disabled={isFormLocked || Boolean(pendingOrder)}
+                  className={`${inputCls} resize-none`}
+                />
+              </Field>
+
+              {totalLabel && (
+                <div className="flex items-center justify-between rounded-2xl bg-white p-4 ring-1 ring-neutral-200">
+                  <span className="text-sm font-semibold text-neutral-700">
+                    Total to pay
+                  </span>
+                  <span className="text-lg font-black tabular-nums text-neutral-900">
+                    {totalLabel}
+                  </span>
+                </div>
+              )}
+            </>
           )}
         </div>
 
-        <div className="p-4 sm:p-6 space-y-5">
-          {/* Customer Authentication State */}
-          {!session ? (
-            <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4">
-              {/* Tab Selector */}
-              <div className="flex bg-slate-200/80 p-1 rounded-xl mb-4 text-xs font-bold">
-                <button
-                  type="button"
-                  onClick={() => setAuthTab('guest')}
-                  className={`flex-1 py-2 rounded-lg transition-all ${
-                    authTab === 'guest'
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  ⚡ Fast Checkout (OTP)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAuthTab('login')}
-                  className={`flex-1 py-2 rounded-lg transition-all ${
-                    authTab === 'login'
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  🔑 Returning Customer
-                </button>
+        {/* Sticky footer */}
+        <div className="space-y-3 border-t border-neutral-100 bg-white p-4 sm:p-5">
+          {submitError && (
+            <div
+              role="alert"
+              className="space-y-2.5 rounded-xl bg-red-50 p-3 text-xs font-medium text-[#e31b23] ring-1 ring-red-200"
+            >
+              <div className="flex items-start gap-2">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{submitError}</span>
               </div>
-
-              {authTab === 'login' ? (
-                /* Returning Customer Direct Login */
-                <form onSubmit={handleLoginSubmit} className="space-y-3">
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                      Email or Phone
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. 08012345678 or name@domain.com"
-                      value={loginIdentifier}
-                      onChange={(e) => setLoginIdentifier(e.target.value)}
-                      className="w-full text-sm bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 focus:outline-none focus:border-[#e31b23]"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                      Password
-                    </label>
-                    <input
-                      type="password"
-                      placeholder="Enter password"
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      className="w-full text-sm bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 focus:outline-none focus:border-[#e31b23]"
-                    />
-                  </div>
-                  {loginError && (
-                    <p className="text-xs text-[#e31b23] font-medium">{loginError}</p>
-                  )}
+              {pendingOrder && !isFormLocked && (
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <button
-                    type="submit"
-                    disabled={loginLoading}
-                    className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all disabled:opacity-60"
+                    type="button"
+                    onClick={() =>
+                      void initiatePaymentForOrder(
+                        pendingOrder.code,
+                        pendingOrder.phone,
+                      )
+                    }
+                    className="rounded-lg bg-[#e31b23] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#c9151c]"
                   >
-                    {loginLoading ? 'Signing in…' : 'Sign In & Load Saved Addresses'}
+                    Retry Payment (#{pendingOrder.code})
                   </button>
-                </form>
-              ) : (
-                /* Guest OTP Flow Notice */
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Enter your details below. We&apos;ll send a fast 6-digit SMS verification code to verify your phone number.
-                </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      router.push(
+                        `/orders/track?code=${encodeURIComponent(pendingOrder.code)}&phone=${encodeURIComponent(pendingOrder.phone)}`,
+                      );
+                    }}
+                    className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-neutral-800 ring-1 ring-neutral-300 transition hover:bg-neutral-100"
+                  >
+                    Track &amp; Pay Later
+                  </button>
+                </div>
               )}
             </div>
-          ) : (
-            /* Logged in banner */
-            <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200/80 rounded-2xl p-3.5 text-xs text-emerald-800">
-              <div className="flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-[11px]">
-                  ✓
-                </span>
-                <div>
-                  <p className="font-bold">Signed in as {session.name || 'Customer'}</p>
-                  <p className="text-emerald-700/80 font-mono text-[11px]">{session.phone}</p>
-                </div>
-              </div>
+          )}
+
+          {stage === "details" ? (
+            <>
               <button
                 type="button"
-                onClick={() => {
-                  setSession(null);
-                  setOtpVerified(false);
-                }}
-                className="text-[11px] font-bold text-slate-500 hover:text-slate-800 underline"
+                onClick={handleContinue}
+                disabled={isFormLocked}
+                className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-[#e31b23] px-6 text-sm font-bold text-white shadow-lg shadow-[#e31b23]/25 transition hover:bg-[#c9151c] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Switch Account
+                Continue <ArrowRight className="h-4 w-4" />
+              </button>
+              {phoneLooksValid && !phoneConfirmed && (
+                <p className="flex items-center justify-center gap-1.5 text-xs text-neutral-400">
+                  <Lock className="h-3.5 w-3.5" />
+                  Confirm your phone number to continue
+                </p>
+              )}
+            </>
+          ) : (
+            <div className="flex gap-2">
+              {!pendingOrder && (
+                <button
+                  type="button"
+                  onClick={handleBack}
+                  disabled={isFormLocked}
+                  aria-label="Back to details"
+                  className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-neutral-100 text-neutral-700 transition hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handlePlaceOrder}
+                disabled={isFormLocked}
+                className="flex h-14 flex-1 items-center justify-between rounded-full bg-[#e31b23] px-6 text-sm font-bold text-white shadow-lg shadow-[#e31b23]/25 transition hover:bg-[#c9151c] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isFormLocked ? (
+                  <span className="flex w-full items-center justify-center gap-2">
+                    <Loader2 className="h-5 w-5 animate-spin" />{" "}
+                    {pendingOrder
+                      ? "Redirecting to payment…"
+                      : "Processing order…"}
+                  </span>
+                ) : pendingOrder ? (
+                  <>
+                    <span className="flex items-center gap-2">
+                      <CreditCard className="h-4 w-4" /> Retry Payment (#
+                      {pendingOrder.code})
+                    </span>
+                    <span className="font-black tabular-nums">
+                      {totalLabel}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="flex items-center gap-2">
+                      <CreditCard className="h-4 w-4" /> Proceed to payment
+                    </span>
+                    <span className="font-black tabular-nums">
+                      {totalLabel}
+                    </span>
+                  </>
+                )}
               </button>
             </div>
           )}
-
-          {/* Full Name */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-              Full Name
-            </label>
-            <input
-              type="text"
-              placeholder="e.g. Adaeze Okonkwo"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              disabled={isFormLocked}
-              className="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-900 focus:outline-none focus:border-[#e31b23] focus:ring-2 focus:ring-[#e31b23]/10 disabled:opacity-60 transition-all"
-            />
-          </div>
-
-          {/* Phone + OTP */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-              Phone Number
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="tel"
-                placeholder="08012345678"
-                value={phone}
-                onChange={(e) => {
-                  setPhoneLocal(e.target.value);
-                  if (!session?.token) {
-                    setOtpSent(false);
-                    setOtpVerified(false);
-                    setOtpValue('');
-                  }
-                }}
-                disabled={isFormLocked || otpVerified}
-                className="flex-1 text-sm bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-900 focus:outline-none focus:border-[#e31b23] focus:ring-2 focus:ring-[#e31b23]/10 disabled:opacity-60 font-mono transition-all"
-              />
-              {!otpVerified && (
-                <button
-                  type="button"
-                  onClick={handleSendOTP}
-                  disabled={otpLoading || isFormLocked}
-                  className="px-4 py-3 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl whitespace-nowrap disabled:opacity-50 transition-all flex-shrink-0"
-                >
-                  {otpLoading && !otpSent ? '…' : 'Send OTP'}
-                </button>
-              )}
-              {otpVerified && (
-                <div className="px-4 py-3 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold rounded-xl whitespace-nowrap flex items-center gap-1.5 flex-shrink-0">
-                  <span>✓</span> Verified
-                </div>
-              )}
-            </div>
-
-            {/* OTP Verification Box */}
-            {otpSent && !otpVerified && (
-              <div className="space-y-2 pt-2 bg-red-50/50 p-3 rounded-xl border border-red-100">
-                <p className="text-xs text-slate-600">
-                  Enter the 6-digit code sent to <strong className="font-mono">{phone}</strong>
-                  {devOtp && (
-                    <span className="ml-1 text-[#e31b23] font-mono font-bold">(Dev: {devOtp})</span>
-                  )}
-                </p>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    placeholder="000000"
-                    value={otpValue}
-                    onChange={(e) => setOtpValue(e.target.value.replace(/\D/g, ''))}
-                    disabled={otpLoading || isFormLocked}
-                    className="flex-1 text-base text-center tracking-[0.3em] bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-slate-900 focus:outline-none focus:border-[#e31b23] font-mono"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleVerifyOTP}
-                    disabled={otpLoading || otpValue.length < 4 || isFormLocked}
-                    className="px-5 py-2.5 bg-[#e31b23] hover:bg-[#c9151c] text-white text-xs font-bold rounded-xl whitespace-nowrap disabled:opacity-50 transition-all flex-shrink-0 shadow-md shadow-red-500/20"
-                  >
-                    {otpLoading ? '…' : 'Verify'}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {otpError && <p className="text-xs text-[#e31b23] font-medium">{otpError}</p>}
-          </div>
-
-          {/* Saved Addresses (if available) */}
-          {savedAddresses.length > 0 && (
-            <div className="space-y-2">
-              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-                Saved Delivery Addresses
-              </label>
-              <div className="grid grid-cols-1 gap-2">
-                {savedAddresses.map((item, idx) => {
-                  const idStr = item.id || String(idx);
-                  const isSelected = selectedAddressId === idStr;
-                  return (
-                    <div
-                      key={idStr}
-                      onClick={() => handleSelectSavedAddress(item)}
-                      className={`cursor-pointer p-3 rounded-xl border transition-all text-left flex items-start gap-3 ${
-                        isSelected
-                          ? 'border-[#e31b23] bg-red-50/30'
-                          : 'border-slate-200 bg-white hover:border-slate-300'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="savedAddress"
-                        checked={isSelected}
-                        onChange={() => handleSelectSavedAddress(item)}
-                        className="mt-1 accent-[#e31b23]"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-xs text-slate-900">
-                            {item.label || 'Saved Location'}
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-600 truncate mt-0.5">{item.address}</p>
-                        {item.landmark && (
-                          <p className="text-[11px] text-slate-400">Near: {item.landmark}</p>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-
-                <div
-                  onClick={() => setSelectedAddressId('custom')}
-                  className={`cursor-pointer p-3 rounded-xl border transition-all text-left flex items-center gap-3 ${
-                    selectedAddressId === 'custom'
-                      ? 'border-[#e31b23] bg-red-50/30'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="savedAddress"
-                    checked={selectedAddressId === 'custom'}
-                    onChange={() => setSelectedAddressId('custom')}
-                    className="accent-[#e31b23]"
-                  />
-                  <span className="text-xs font-bold text-slate-700">Enter a different address</span>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Delivery Address Input */}
-          {(savedAddresses.length === 0 || selectedAddressId === 'custom') && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-                  Delivery Address
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setShowMapPicker(!showMapPicker)}
-                  className="text-xs font-bold text-[#e31b23] hover:underline flex items-center gap-1"
-                >
-                  📍 {showMapPicker ? 'Hide Map' : 'Pick on Map'}
-                </button>
-              </div>
-
-              {/* Quick district buttons */}
-              <div className="flex gap-2 text-[11px]">
-                <span className="text-slate-400 font-medium">Quick spots:</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLat(9.0765);
-                    setLng(7.3986);
-                    setAddressLocal('Central Business District, Abuja');
-                  }}
-                  className="text-[#e31b23] hover:underline font-semibold"
-                >
-                  CBD
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLat(9.0579);
-                    setLng(7.4951);
-                    setAddressLocal('Garki, Abuja');
-                  }}
-                  className="text-[#e31b23] hover:underline font-semibold"
-                >
-                  Garki
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLat(9.082);
-                    setLng(7.439);
-                    setAddressLocal('Wuse 2, Abuja');
-                  }}
-                  className="text-[#e31b23] hover:underline font-semibold"
-                >
-                  Wuse 2
-                </button>
-              </div>
-
-              {/* Interactive OpenStreetMap Leaflet Picker toggle */}
-              {showMapPicker && (
-                <div className="border border-slate-200 rounded-2xl overflow-hidden p-3 bg-slate-50 space-y-2">
-                  <p className="text-xs font-medium text-slate-600">
-                    Click anywhere on the map or tap a district below to set your exact delivery spot:
-                  </p>
-                  <LeafletMapPicker
-                    initialLat={lat || 9.0765}
-                    initialLng={lng || 7.3986}
-                    onLocationSelected={(resLat, resLng, resAddress) => {
-                      setLat(resLat);
-                      setLng(resLng);
-                      setAddressLocal(resAddress);
-                    }}
-                  />
-                </div>
-              )}
-
-              <input
-                type="text"
-                placeholder="Street address, building, or area"
-                value={address}
-                onChange={(e) => setAddressLocal(e.target.value)}
-                disabled={isFormLocked}
-                className="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-900 focus:outline-none focus:border-[#e31b23] focus:ring-2 focus:ring-[#e31b23]/10 disabled:opacity-60 transition-all"
-              />
-            </div>
-          )}
-
-          {/* Landmark */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-              Landmark
-            </label>
-            <input
-              type="text"
-              placeholder="e.g. Opposite City Park, Beside GTBank"
-              value={landmark}
-              onChange={(e) => setLandmarkLocal(e.target.value)}
-              disabled={isFormLocked}
-              className="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-900 focus:outline-none focus:border-[#e31b23] focus:ring-2 focus:ring-[#e31b23]/10 disabled:opacity-60 transition-all"
-            />
-          </div>
-
-          {/* Delivery Note */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1">
-              Delivery Note <span className="text-slate-400 normal-case font-normal">(optional)</span>
-            </label>
-            <textarea
-              placeholder="e.g. Call when outside the gate, extra pepper sauce…"
-              value={note}
-              onChange={(e) => setNoteLocal(e.target.value)}
-              rows={2}
-              disabled={isFormLocked}
-              className="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-900 focus:outline-none focus:border-[#e31b23] focus:ring-2 focus:ring-[#e31b23]/10 disabled:opacity-60 resize-none transition-all"
-            />
-          </div>
-
-          {/* Error display */}
-          {submitError && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-[#e31b23] text-xs font-medium">
-              ⚠️ {submitError}
-            </div>
-          )}
-
-          {/* Place & Pay Button */}
-          <button
-            onClick={handlePlaceOrder}
-            disabled={isFormLocked || !otpVerified}
-            className="w-full py-4 rounded-2xl font-black text-base uppercase tracking-wider flex items-center justify-center gap-2 bg-[#e31b23] hover:bg-[#c9151c] text-white disabled:opacity-50 disabled:cursor-not-allowed shadow-xl shadow-red-600/30 transition-all active:scale-[0.98]"
-          >
-            {step === 'submitting' ? (
-              <>
-                <svg className="animate-spin w-5 h-5" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-                </svg>
-                <span>Processing Order…</span>
-              </>
-            ) : (
-              <>
-                <span>💳</span>
-                <span>
-                  Pay {quote ? (quote.grandTotalFormatted || formatPrice(quote.grandTotalKobo)) : ''} via Flutterwave
-                </span>
-              </>
-            )}
-          </button>
-
-          <p className="text-[11px] text-center text-slate-400 pb-2">
-            🔒 Protected by Flutterwave. 100% safe & encrypted payments.
-          </p>
         </div>
       </div>
     </>

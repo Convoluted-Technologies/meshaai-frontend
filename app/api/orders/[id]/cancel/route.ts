@@ -15,10 +15,16 @@ export async function POST(
       body: JSON.stringify({ phone, reason: reason || 'Customer cancelled from tracking page' }),
     });
 
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
+      const code =
+        data?.code || data?.errorCode || data?.properties?.code || data?.properties?.errorCode;
       return NextResponse.json(
-        { title: 'Cancel Failed', detail: data?.message || data?.detail || 'Failed to cancel order' },
+        {
+          title: data?.title || 'Cancel Failed',
+          detail: data?.detail || data?.message || 'Failed to cancel order',
+          ...(code ? { code } : {}),
+        },
         { status: res.status }
       );
     }
