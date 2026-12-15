@@ -8,6 +8,13 @@ import {
   getDefaultPrepOptions,
   toQuoteOptionPayload,
 } from '@/lib/prepOptions';
+import {
+  ConfirmedLocation,
+  GoogleMapsError,
+  isConfirmedLocationMatch,
+  isValidCoordinatePair,
+  reverseGeocodeCoords,
+} from '@/lib/googleMaps';
 
 export interface CartLineItem {
   presetId: string;
@@ -64,6 +71,12 @@ interface CartContextType {
   lat: number;
   lng: number;
   address: string;
+  confirmedLocation: ConfirmedLocation | null;
+  locationVerified: boolean;
+  resolvingAddress: boolean;
+  locationError: string;
+  needsLegacyLocationConfirmation: boolean;
+  clearLocationError: () => void;
   landmark: string;
   phone: string;
   note: string;
@@ -167,15 +180,53 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const cartLoadedRef = useRef<boolean>(false);
   const [isCartOpen, setIsCartOpenState] = useState<boolean>(false);
 
-  // Persistent location
-  const [lat, setLat] = useState<number>(0);
-  const [lng, setLng] = useState<number>(0);
-  const [address, setAddress] = useState<string>('');
+  // Persistent confirmed location (lat, lng, address are written atomically as a verified pair)
+  const [lat, setLatState] = useState<number>(0);
+  const [lng, setLngState] = useState<number>(0);
+  const [address, setAddressState] = useState<string>('');
+  const [confirmedLocation, setConfirmedLocation] = useState<ConfirmedLocation | null>(null);
+  const [resolvingAddress, setResolvingAddress] = useState<boolean>(false);
+  const [locationError, setLocationError] = useState<string>('');
+  const [needsLegacyLocationConfirmation, setNeedsLegacyLocationConfirmation] =
+    useState<boolean>(false);
   const [landmark, setLandmark] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
   const [note, setNote] = useState<string>('');
 
   const [locationStatus, setLocationStatus] = useState<LocationStatus>('idle');
+  // Sequence counter preventing stale GPS/reverse-geocode responses from overwriting newer selections
+  const locationRequestSeqRef = useRef<number>(0);
+  const landmarkRef = useRef<string>('');
+  useEffect(() => {
+    landmarkRef.current = landmark;
+  }, [landmark]);
+
+  // Direct single-field setters always invalidate the confirmed pair so address and coords can never drift
+  const setLat = useCallback((val: number) => {
+    setLatState(val);
+    setConfirmedLocation(null);
+  }, []);
+
+  const setLng = useCallback((val: number) => {
+    setLngState(val);
+    setConfirmedLocation(null);
+  }, []);
+
+  const setAddress = useCallback((val: string) => {
+    setAddressState(val);
+    setConfirmedLocation(null);
+  }, []);
+
+  const clearLocationError = useCallback(() => {
+    setLocationError('');
+  }, []);
+
+  const locationVerified = isConfirmedLocationMatch(
+    confirmedLocation,
+    lat,
+    lng,
+    address
+  );
 
   // Fulfillment mode (NOW vs PRE_ORDER)
   const [fulfillmentMode, setFulfillmentMode] = useState<FulfillmentMode>('NOW');
@@ -217,12 +268,39 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
       const savedLoc = localStorage.getItem(STORAGE_LOC_KEY);
       if (savedLoc) {
-        const parsed = JSON.parse(savedLoc);
-        if (parsed.lat) setLat(parsed.lat);
-        if (parsed.lng) setLng(parsed.lng);
-        if (parsed.address) setAddress(parsed.address);
-        if (parsed.landmark) setLandmark(parsed.landmark);
-        if (parsed.lat && parsed.lng) setLocationStatus('granted');
+        const parsed: unknown = JSON.parse(savedLoc);
+        if (isRecord(parsed)) {
+          if (typeof parsed.landmark === 'string' && parsed.landmark) {
+            setLandmark(parsed.landmark);
+          }
+
+          const storedLat = parsed.lat;
+          const storedLng = parsed.lng;
+          const storedAddress =
+            typeof parsed.address === 'string' ? parsed.address.trim() : '';
+
+          // Only restore as confirmed when explicitly verified and structurally valid;
+          // legacy records without `verified: true` stay unconfirmed until verified once.
+          if (
+            parsed.verified === true &&
+            isValidCoordinatePair(storedLat, storedLng) &&
+            storedAddress.length > 0
+          ) {
+            const verifiedPair: ConfirmedLocation = {
+              lat: storedLat as number,
+              lng: storedLng as number,
+              address: storedAddress,
+              verified: true,
+            };
+            setLatState(verifiedPair.lat);
+            setLngState(verifiedPair.lng);
+            setAddressState(verifiedPair.address);
+            setConfirmedLocation(verifiedPair);
+            setLocationStatus('granted');
+          } else if (storedLat || storedLng || storedAddress) {
+            setNeedsLegacyLocationConfirmation(true);
+          }
+        }
       }
       // Load saved currency preference and fetch catalog with it
       const savedCurr = localStorage.getItem(STORAGE_CURRENCY_KEY) as SupportedCurrency;
@@ -310,12 +388,23 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     try { localStorage.setItem(STORAGE_CART_KEY, JSON.stringify(cart)); } catch { }
   }, [cart]);
 
-  // ── Save location changes to localStorage ──────────────────────────────────
+  // ── Persist only confirmed (verified) location pairs to localStorage ────────
   useEffect(() => {
-    if (lat && lng) {
-      try { localStorage.setItem(STORAGE_LOC_KEY, JSON.stringify({ lat, lng, address, landmark })); } catch { }
+    if (isConfirmedLocationMatch(confirmedLocation, lat, lng, address)) {
+      try {
+        localStorage.setItem(
+          STORAGE_LOC_KEY,
+          JSON.stringify({
+            lat,
+            lng,
+            address,
+            landmark,
+            verified: true,
+          })
+        );
+      } catch { }
     }
-  }, [lat, lng, address, landmark]);
+  }, [confirmedLocation, lat, lng, address, landmark]);
 
   function setCurrency(c: SupportedCurrency) {
     setCurrencyState(c);
@@ -364,20 +453,141 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setLoadingCatalog(false);
   }
 
-  // ── Location permission & GPS ─────────────────────────────────────────────
+  /**
+   * Atomically commits a Google-verified `(lat, lng, address)` pair as the active
+   * confirmed location, invalidating any in-flight GPS lookup.
+   */
+  const setManualLocation = useCallback(
+    (newLat: number, newLng: number, newAddress: string) => {
+      const cleanAddress = newAddress.trim();
+      if (!isValidCoordinatePair(newLat, newLng) || !cleanAddress) {
+        return;
+      }
+
+      // Cancel any older GPS / reverse-geocode lookup still in flight
+      locationRequestSeqRef.current += 1;
+
+      const verifiedPair: ConfirmedLocation = {
+        lat: newLat,
+        lng: newLng,
+        address: cleanAddress,
+        verified: true,
+      };
+
+      setLatState(newLat);
+      setLngState(newLng);
+      setAddressState(cleanAddress);
+      setConfirmedLocation(verifiedPair);
+      setResolvingAddress(false);
+      setLocationError('');
+      setNeedsLegacyLocationConfirmation(false);
+      setLocationStatus('granted');
+      setQuote(null);
+      setQuoteError('');
+      setQuoteErrorCode('');
+
+      try {
+        localStorage.setItem(
+          STORAGE_LOC_KEY,
+          JSON.stringify({
+            lat: newLat,
+            lng: newLng,
+            address: cleanAddress,
+            landmark: landmarkRef.current,
+            verified: true,
+          })
+        );
+      } catch { }
+    },
+    []
+  );
+
+  // ── Location permission, GPS & Google reverse geocoding ───────────────────
   const requestLocation = useCallback(() => {
-    if (!navigator.geolocation) {
+    const reqSeq = ++locationRequestSeqRef.current;
+    setLocationError('');
+
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setResolvingAddress(false);
       setLocationStatus('unavailable');
+      setLocationError(
+        'This device cannot share its location automatically. Use Search address instead.'
+      );
       return;
     }
+
     setLocationStatus('requesting');
 
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
+        if (reqSeq !== locationRequestSeqRef.current) return;
+
         const { latitude, longitude } = pos.coords;
-        setLat(latitude);
-        setLng(longitude);
+        if (!isValidCoordinatePair(latitude, longitude)) {
+          setLatState(0);
+          setLngState(0);
+          setAddressState('');
+          setConfirmedLocation(null);
+          setResolvingAddress(false);
+          setLocationStatus('unavailable');
+          setLocationError(
+            'Could not read a valid GPS position. Use Search address to set your delivery location.'
+          );
+          return;
+        }
+
+        setResolvingAddress(true);
+
+        let resolvedAddress = '';
+        try {
+          resolvedAddress = await reverseGeocodeCoords(latitude, longitude);
+        } catch (err: unknown) {
+          if (reqSeq !== locationRequestSeqRef.current) return;
+          // Reverse geocoding failed — never invent an address; keep location unconfirmed
+          setLatState(0);
+          setLngState(0);
+          setAddressState('');
+          setConfirmedLocation(null);
+          setResolvingAddress(false);
+          setLocationStatus('unavailable');
+          setLocationError(
+            err instanceof GoogleMapsError || err instanceof Error
+              ? err.message
+              : 'Could not determine your street address automatically. Please use Search address.'
+          );
+          return;
+        }
+
+        if (reqSeq !== locationRequestSeqRef.current) return;
+
+        // Atomically commit the verified GPS + Google reverse-geocoded address pair
+        const verifiedPair: ConfirmedLocation = {
+          lat: latitude,
+          lng: longitude,
+          address: resolvedAddress,
+          verified: true,
+        };
+        setLatState(latitude);
+        setLngState(longitude);
+        setAddressState(resolvedAddress);
+        setConfirmedLocation(verifiedPair);
+        setResolvingAddress(false);
+        setLocationError('');
+        setNeedsLegacyLocationConfirmation(false);
         setLocationStatus('granted');
+
+        try {
+          localStorage.setItem(
+            STORAGE_LOC_KEY,
+            JSON.stringify({
+              lat: latitude,
+              lng: longitude,
+              address: resolvedAddress,
+              landmark: landmarkRef.current,
+              verified: true,
+            })
+          );
+        } catch { }
 
         try {
           const res = await fetch('/api/delivery/check', {
@@ -385,6 +595,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ latitude, longitude }),
           });
+          if (reqSeq !== locationRequestSeqRef.current) return;
+
           const data = await res.json();
           if (res.ok) {
             if (data.mode) setFulfillmentMode(data.mode);
@@ -395,9 +607,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
               setQuoteErrorCode(reason);
               if (reason === 'OUT_OF_ZONE') {
                 setLocationStatus('out_of_zone');
-                setQuoteError("We don't deliver to your GPS location yet. You can still order — enter your address in checkout.");
+                setQuoteError(
+                  "We don't deliver to this location yet. Use Search address to pick a delivery address in our service area."
+                );
               } else if (reason === 'KITCHEN_PAUSED') {
-                setQuoteError('The kitchen near you is temporarily paused. Please check back shortly.');
+                setQuoteError(
+                  'The kitchen near you is temporarily paused. Please check back shortly.'
+                );
               } else if (reason === 'ORDERING_PAUSED') {
                 setQuoteError('Ordering is temporarily closed. Please check back soon.');
               }
@@ -408,8 +624,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         } catch { }
       },
       (error) => {
+        if (reqSeq !== locationRequestSeqRef.current) return;
         console.error('Location error:', error);
-        // Explicitly set denied so checkout remains disabled until user provides location
+        setResolvingAddress(false);
         setLocationStatus('denied');
       },
       {
@@ -420,26 +637,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     );
   }, []);
 
-  // Manual location setter (from Leaflet Map Picker)
-  function setManualLocation(newLat: number, newLng: number, newAddress: string) {
-    setLat(newLat);
-    setLng(newLng);
-    setAddress(newAddress);
-    setLocationStatus('granted');
-    setQuote(null);
-    setQuoteError('');
-    setQuoteErrorCode('');
-    try {
-      localStorage.setItem(STORAGE_LOC_KEY, JSON.stringify({ lat: newLat, lng: newLng, address: newAddress, landmark }));
-    } catch { }
-  }
-
   const setIsCartOpen = useCallback((open: boolean) => {
     setIsCartOpenState(open);
-    if (open && locationStatus === 'idle' && (!lat || !lng)) {
+    if (open && locationStatus === 'idle' && !locationVerified) {
       requestLocation();
     }
-  }, [locationStatus, lat, lng, requestLocation]);
+  }, [locationStatus, locationVerified, requestLocation]);
 
   const totalCartCount = Object.values(cart).reduce((sum, item) => sum + item.qty, 0);
 
@@ -526,8 +729,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
     if (items.length === 0) { setQuote(null); setQuoteError(''); setQuoteErrorCode(''); return; }
 
-    // Don't run quote until we have coordinates
-    if (!lat || !lng) { setQuote(null); setQuoteErrorCode(''); return; }
+    // Don't run quote until we have a confirmed coordinate pair
+    if (!locationVerified) { setQuote(null); setQuoteErrorCode(''); return; }
 
     const timer = setTimeout(async () => {
       try {
@@ -555,7 +758,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           setQuoteErrorCode(errorCode);
           if (errorCode === 'OUT_OF_ZONE') {
             setLocationStatus('out_of_zone');
-            setQuoteError("We don't deliver to your current location yet. You can still place an order — just enter your address manually in checkout.");
+            setQuoteError(
+              "We don't deliver to this location yet. Use Search address to pick a delivery address in our service area."
+            );
           } else if (errorCode === 'KITCHEN_PAUSED') {
             setQuoteError('The kitchen serving your area is temporarily paused. Please check back shortly.');
           } else if (errorCode === 'ORDERING_PAUSED') {
@@ -573,7 +778,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }, 400);
 
     return () => clearTimeout(timer);
-  }, [cart, lat, lng, currency, quoteRevision]);
+  }, [cart, lat, lng, locationVerified, currency, quoteRevision]);
 
   // ── Multi-currency price formatting ───────────────────────────────────────
   const formatNGN = useCallback((kobo: number) => `₦${(kobo / 100).toLocaleString()}`, []);
@@ -604,7 +809,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       cart, totalCartCount, getPresetCartQty, isCartOpen, setIsCartOpen,
       addToCart, updateQuantity, removeFromCart, clearCart,
       quote, quoteError, quoteErrorCode, refreshQuote,
-      lat, lng, address, landmark, phone, note,
+      lat, lng, address, confirmedLocation, locationVerified,
+      resolvingAddress, locationError, needsLegacyLocationConfirmation,
+      clearLocationError,
+      landmark, phone, note,
       setAddress, setLandmark, setPhone, setNote, setLat, setLng,
       setManualLocation,
       locationStatus, requestLocation,

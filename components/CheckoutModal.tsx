@@ -1,15 +1,16 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef } from "react";
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   X,
   Zap,
   KeyRound,
   BadgeCheck,
+  CheckCircle2,
   MapPin,
-  Map as MapIcon,
+  Search,
+  LocateFixed,
   Lock,
   CreditCard,
   Loader2,
@@ -29,30 +30,25 @@ import {
   toQuoteOptionPayload,
 } from "@/lib/prepOptions";
 import {
+  ConfirmedLocation,
+  isConfirmedLocationMatch,
+  isLegacyDefaultCoordinatePair,
+  isValidCoordinatePair,
+} from "@/lib/googleMaps";
+import AddressSearch from "@/components/AddressSearch";
+import {
   getStoredCustomerSession,
   storeCustomerSession,
   CustomerSession,
 } from "@/lib/api/backendClient";
-
-const LeafletMapPicker = dynamic(
-  () => import("@/components/LeafletMapPicker"),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="h-64 animate-pulse rounded-2xl bg-neutral-100 grid place-items-center text-xs text-neutral-400">
-        Loading map…
-      </div>
-    ),
-  },
-);
 
 interface SavedLocationItem {
   id?: string;
   label?: string;
   address: string;
   landmark?: string;
-  latitude?: number;
-  longitude?: number;
+  latitude: number;
+  longitude: number;
 }
 
 interface Props {
@@ -160,17 +156,22 @@ export default function CheckoutModal({ onClose }: Props) {
   const {
     cart,
     quote,
+    quoteError,
     refreshQuote,
     currency,
     formatPrice,
     lat,
     lng,
     address: cartAddress,
+    confirmedLocation,
+    locationVerified,
+    resolvingAddress,
+    locationError,
+    locationStatus,
+    requestLocation,
+    setManualLocation,
     landmark: cartLandmark,
     phone: cartPhone,
-    setLat,
-    setLng,
-    setAddress,
     setLandmark,
     setPhone,
     setNote,
@@ -186,7 +187,6 @@ export default function CheckoutModal({ onClose }: Props) {
 
   const [name, setName] = useState("");
   const [phone, setPhoneLocal] = useState("");
-  const [address, setAddressLocal] = useState("");
   const [landmark, setLandmarkLocal] = useState("");
   const [note, setNoteLocal] = useState("");
 
@@ -200,9 +200,12 @@ export default function CheckoutModal({ onClose }: Props) {
 
   const [savedAddresses, setSavedAddresses] = useState<SavedLocationItem[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<string>("custom");
+  const [confirmedSavedAddressId, setConfirmedSavedAddressId] = useState<
+    string | null
+  >(null);
   const [loadingAddresses, setLoadingAddresses] = useState(false);
 
-  const [showMapPicker, setShowMapPicker] = useState(false);
+  const [isSearchingAddress, setIsSearchingAddress] = useState(false);
 
   const [step, setStep] = useState<Step>("form");
   const [submitError, setSubmitError] = useState("");
@@ -224,9 +227,11 @@ export default function CheckoutModal({ onClose }: Props) {
       .join("|");
   }, [cart]);
 
+  const verifiedAddress = confirmedLocation?.address ?? "";
+
   const draftFingerprint = useMemo(() => {
-    return `${cartFingerprint}::${lat}::${lng}::${address.trim()}::${quote?.quoteId || ""}::${currency}`;
-  }, [cartFingerprint, lat, lng, address, quote?.quoteId, currency]);
+    return `${cartFingerprint}::${lat}::${lng}::${verifiedAddress.trim()}::${quote?.quoteId || ""}::${currency}`;
+  }, [cartFingerprint, lat, lng, verifiedAddress, quote?.quoteId, currency]);
 
   const lastCartFingerprintRef = useRef<string>(cartFingerprint);
 
@@ -250,9 +255,36 @@ export default function CheckoutModal({ onClose }: Props) {
   const isFormLocked = step === "submitting";
   const phoneDigits = phone.replace(/\D/g, "");
   const phoneLooksValid = phoneDigits.length === REQUIRED_PHONE_DIGITS;
+
+  const isUsingSavedAddress =
+    savedAddresses.length > 0 && selectedAddressId !== "custom";
+  const selectedSavedAddress = isUsingSavedAddress
+    ? savedAddresses.find(
+        (item, idx) => (item.id || String(idx)) === selectedAddressId,
+      ) || null
+    : null;
+  const isSelectedSavedAddressConfirmed =
+    !isUsingSavedAddress ||
+    (Boolean(selectedSavedAddress) &&
+      confirmedSavedAddressId === selectedAddressId &&
+      !isLegacyDefaultCoordinatePair(
+        selectedSavedAddress!.latitude,
+        selectedSavedAddress!.longitude,
+      ) &&
+      isConfirmedLocationMatch(
+        confirmedLocation,
+        selectedSavedAddress!.latitude,
+        selectedSavedAddress!.longitude,
+        selectedSavedAddress!.address.trim(),
+      ));
+  const hasExactConfirmedLocation =
+    !resolvingAddress &&
+    isConfirmedLocationMatch(confirmedLocation, lat, lng, cartAddress) &&
+    isSelectedSavedAddressConfirmed;
+
   const nameInvalid = attemptedContinue && !name.trim();
   const phoneInvalid = attemptedContinue && (!phone.trim() || !phoneLooksValid);
-  const addressInvalid = attemptedContinue && !address.trim();
+  const addressInvalid = attemptedContinue && !hasExactConfirmedLocation;
 
   const totalLabel = quote
     ? quote.grandTotalFormatted || formatPrice(quote.grandTotalKobo)
@@ -265,15 +297,14 @@ export default function CheckoutModal({ onClose }: Props) {
       setSession(s);
       if (s.name) setName(s.name);
       if (s.phone) setPhoneLocal(normalizePhoneInput(s.phone));
-      if (s.address) setAddressLocal(s.address);
       if (s.landmark) setLandmarkLocal(s.landmark);
       fetchSavedAddresses(s.token);
     } else {
       if (cartPhone) setPhoneLocal(normalizePhoneInput(cartPhone));
-      if (cartAddress) setAddressLocal(cartAddress);
       if (cartLandmark) setLandmarkLocal(cartLandmark);
     }
-  }, [cartPhone, cartAddress, cartLandmark]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartPhone, cartLandmark]);
 
   // Escape to close + lock page scroll
   useEffect(() => {
@@ -301,23 +332,41 @@ export default function CheckoutModal({ onClose }: Props) {
       });
       if (res.ok) {
         const data = await res.json();
-        const list: SavedLocationItem[] = Array.isArray(data)
+        const rawList: unknown[] = Array.isArray(data)
           ? data
-          : data.locations || data.addresses || [];
+          : Array.isArray(data.locations)
+            ? data.locations
+            : Array.isArray(data.addresses)
+              ? data.addresses
+              : [];
+
+        const list: SavedLocationItem[] = rawList
+          .filter(
+            (entry): entry is Record<string, unknown> =>
+              typeof entry === "object" && entry !== null,
+          )
+          .map((entry) => ({
+            id: typeof entry.id === "string" ? entry.id : undefined,
+            label: typeof entry.label === "string" ? entry.label : undefined,
+            address: typeof entry.address === "string" ? entry.address : "",
+            landmark:
+              typeof entry.landmark === "string" ? entry.landmark : undefined,
+            latitude: Number(entry.latitude),
+            longitude: Number(entry.longitude),
+          }))
+          .filter((item) => item.address.trim().length > 0);
+
         setSavedAddresses(list);
-        if (list.length > 0 && !address) {
-          const first = list[0];
-          setSelectedAddressId(first.id || "0");
-          setAddressLocal(first.address);
-          if (first.landmark) setLandmarkLocal(first.landmark);
-          if (first.latitude && first.longitude) {
-            setLat(first.latitude);
-            setLng(first.longitude);
-          }
+
+        // Never auto-confirm a saved address; if no GPS/search location is confirmed yet,
+        // highlight the first saved address so the customer can explicitly tap "Deliver here".
+        if (list.length > 0 && !locationVerified) {
+          setSelectedAddressId(list[0].id || "0");
+          setConfirmedSavedAddressId(null);
         }
       }
     } catch {
-      // silently fall back to manual address
+      // silently fall back to Search address
     } finally {
       setLoadingAddresses(false);
     }
@@ -367,19 +416,48 @@ export default function CheckoutModal({ onClose }: Props) {
     }
   }
 
-  function handleSelectSavedAddress(item: SavedLocationItem) {
-    setSelectedAddressId(item.id || item.address);
-    setAddressLocal(item.address);
-    if (item.landmark) setLandmarkLocal(item.landmark);
-    if (item.latitude && item.longitude) {
-      setLat(item.latitude);
-      setLng(item.longitude);
+  function handleSelectSavedAddress(idStr: string) {
+    setSelectedAddressId(idStr);
+    setIsSearchingAddress(false);
+    if (confirmedSavedAddressId !== idStr) {
+      setConfirmedSavedAddressId(null);
     }
+    if (submitError) setSubmitError("");
+  }
+
+  function handleConfirmSavedAddress(item: SavedLocationItem, idStr: string) {
+    const cleanAddress = item.address.trim();
+    if (isLegacyDefaultCoordinatePair(item.latitude, item.longitude)) {
+      setSubmitError("Please search this address again");
+      setSelectedAddressId("custom");
+      setConfirmedSavedAddressId(null);
+      setIsSearchingAddress(true);
+      return;
+    }
+    if (!isValidCoordinatePair(item.latitude, item.longitude) || !cleanAddress) {
+      setSubmitError(
+        "This saved address is missing verified delivery coordinates. Please use Search address.",
+      );
+      return;
+    }
+    setManualLocation(item.latitude, item.longitude, cleanAddress);
+    if (item.landmark) setLandmarkLocal(item.landmark);
+    setConfirmedSavedAddressId(idStr);
+    if (submitError) setSubmitError("");
+  }
+
+  function handleAddressSelected(loc: ConfirmedLocation) {
+    setManualLocation(loc.lat, loc.lng, loc.address);
+    setSelectedAddressId("custom");
+    setConfirmedSavedAddressId(null);
+    setIsSearchingAddress(false);
+    if (submitError) setSubmitError("");
   }
 
   /**
-   * Validates all compulsory Step 1 fields before allowing progression to Step 2
-   * or order submission. Returns an error message, or "" when valid.
+   * Validates all compulsory Step 1 fields AND exact confirmed-location integrity
+   * before allowing progression to Step 2 or order submission.
+   * Returns an error message, or "" when valid.
    */
   function validateDetails(): string {
     if (!name.trim()) return "Please enter your full name.";
@@ -388,7 +466,25 @@ export default function CheckoutModal({ onClose }: Props) {
     if (!phoneConfirmed) {
       return "Please confirm that riders can call you on this number.";
     }
-    if (!address.trim()) return "Please enter or select a delivery address.";
+    if (resolvingAddress) {
+      return "Please wait while we finish confirming your street address.";
+    }
+    if (
+      isUsingSavedAddress &&
+      selectedSavedAddress &&
+      isLegacyDefaultCoordinatePair(
+        selectedSavedAddress.latitude,
+        selectedSavedAddress.longitude,
+      )
+    ) {
+      return "Please search this address again";
+    }
+    if (isUsingSavedAddress && !isSelectedSavedAddressConfirmed) {
+      return "Please tap Deliver here to confirm your saved address, or use Search address.";
+    }
+    if (!isConfirmedLocationMatch(confirmedLocation, lat, lng, cartAddress)) {
+      return "Please confirm your delivery address by allowing location access or using Search address.";
+    }
     return "";
   }
 
@@ -457,31 +553,32 @@ export default function CheckoutModal({ onClose }: Props) {
       return;
     }
 
-    // Enforce compulsory fields even if state changed after Step 1
+    // Enforce compulsory fields and exact confirmed-location integrity before order creation/payment
     setAttemptedContinue(true);
     const err = validateDetails();
-    if (err) {
-      setSubmitError(err);
+    if (
+      err ||
+      !confirmedLocation ||
+      !isConfirmedLocationMatch(confirmedLocation, lat, lng, cartAddress)
+    ) {
+      setSubmitError(
+        err ||
+          "Please confirm your delivery address by allowing location access or using Search address.",
+      );
       setStage("details");
       return;
     }
+
+    const confirmedLat = confirmedLocation.lat;
+    const confirmedLng = confirmedLocation.lng;
+    const confirmedAddr = confirmedLocation.address.trim();
 
     setStep("submitting");
     setSubmitError("");
 
     setPhone(phone);
-    setAddress(address);
     setLandmark(landmark);
     setNote(note);
-
-    let resolvedLat = lat;
-    let resolvedLng = lng;
-    if (!resolvedLat || !resolvedLng) {
-      resolvedLat = 9.0765;
-      resolvedLng = 7.3986;
-      setLat(resolvedLat);
-      setLng(resolvedLng);
-    }
 
     const items = Object.values(cart)
       .filter((l) => l.qty > 0)
@@ -522,9 +619,9 @@ export default function CheckoutModal({ onClose }: Props) {
           customerId: session?.id || undefined,
           items,
           location: {
-            lat: resolvedLat,
-            lng: resolvedLng,
-            address: address.trim(),
+            lat: confirmedLat,
+            lng: confirmedLng,
+            address: confirmedAddr,
             landmark: landmark.trim(),
           },
           note: note.trim(),
@@ -553,12 +650,12 @@ export default function CheckoutModal({ onClose }: Props) {
       storeCustomerSession({
         name: name.trim(),
         phone: phone.trim(),
-        address: address.trim(),
+        address: confirmedAddr,
         landmark: landmark.trim(),
         id: session?.id || createdOrder?.customerId || "",
       });
 
-      if (token && address.trim()) {
+      if (token && confirmedAddr) {
         fetch("/api/me/locations", {
           method: "POST",
           headers: {
@@ -566,10 +663,10 @@ export default function CheckoutModal({ onClose }: Props) {
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
-            address: address.trim(),
+            address: confirmedAddr,
             landmark: landmark.trim(),
-            latitude: resolvedLat,
-            longitude: resolvedLng,
+            latitude: confirmedLat,
+            longitude: confirmedLng,
           }),
         }).catch(() => {});
       }
@@ -735,6 +832,9 @@ export default function CheckoutModal({ onClose }: Props) {
                     onClick={() => {
                       setSession(null);
                       setPhoneConfirmed(false);
+                      setSavedAddresses([]);
+                      setSelectedAddressId("custom");
+                      setConfirmedSavedAddressId(null);
                     }}
                     className="text-xs font-semibold text-neutral-500 underline hover:text-neutral-800"
                   >
@@ -842,39 +942,139 @@ export default function CheckoutModal({ onClose }: Props) {
                       {savedAddresses.map((item, idx) => {
                         const idStr = item.id || String(idx);
                         const selected = selectedAddressId === idStr;
+                        const isLegacyDefault = isLegacyDefaultCoordinatePair(
+                          item.latitude,
+                          item.longitude,
+                        );
+                        const hasCoords =
+                          isValidCoordinatePair(item.latitude, item.longitude) &&
+                          !isLegacyDefault;
+                        const isConfirmedHere =
+                          selected &&
+                          confirmedSavedAddressId === idStr &&
+                          !isLegacyDefault &&
+                          isConfirmedLocationMatch(
+                            confirmedLocation,
+                            item.latitude,
+                            item.longitude,
+                            item.address.trim(),
+                          );
+
                         return (
-                          <button
-                            type="button"
-                            key={idStr}
-                            onClick={() => handleSelectSavedAddress(item)}
-                            className={radioCard(selected)}
-                          >
-                            <span
-                              className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full ring-2 ${selected ? "ring-[#e31b23]" : "ring-neutral-300"}`}
+                          <div key={idStr} className="space-y-2">
+                            <button
+                              type="button"
+                              onClick={() => handleSelectSavedAddress(idStr)}
+                              disabled={isFormLocked}
+                              className={radioCard(selected)}
                             >
-                              {selected && (
-                                <span className="h-2.5 w-2.5 rounded-full bg-[#e31b23]" />
-                              )}
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block text-sm font-semibold text-neutral-900">
-                                {item.label || "Saved location"}
+                              <span
+                                className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full ring-2 ${selected ? "ring-[#e31b23]" : "ring-neutral-300"}`}
+                              >
+                                {selected && (
+                                  <span className="h-2.5 w-2.5 rounded-full bg-[#e31b23]" />
+                                )}
                               </span>
-                              <span className="block truncate text-xs text-neutral-600">
-                                {item.address}
-                              </span>
-                              {item.landmark && (
-                                <span className="block text-xs text-neutral-400">
-                                  Near {item.landmark}
+                              <span className="min-w-0 flex-1">
+                                <span className="flex items-center justify-between gap-2">
+                                  <span className="block text-sm font-semibold text-neutral-900">
+                                    {item.label || "Saved location"}
+                                  </span>
+                                  {isConfirmedHere && (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                                      <CheckCircle2 className="h-3 w-3" />
+                                      Confirmed
+                                    </span>
+                                  )}
                                 </span>
-                              )}
-                            </span>
-                          </button>
+                                <span className="block break-words text-xs text-neutral-600">
+                                  {item.address}
+                                </span>
+                                {item.landmark && (
+                                  <span className="block text-xs text-neutral-400">
+                                    Near {item.landmark}
+                                  </span>
+                                )}
+                              </span>
+                            </button>
+
+                            {selected && !isConfirmedHere && (
+                              <div className="rounded-2xl bg-amber-50/70 p-3.5 ring-1 ring-amber-200/80 space-y-2.5">
+                                {hasCoords ? (
+                                  <>
+                                    <p className="text-xs leading-relaxed text-amber-950">
+                                      Confirm delivery to{" "}
+                                      <span className="font-bold">
+                                        {item.address}
+                                      </span>
+                                      ?
+                                    </p>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <button
+                                        type="button"
+                                        disabled={isFormLocked}
+                                        onClick={() =>
+                                          handleConfirmSavedAddress(item, idStr)
+                                        }
+                                        className="inline-flex items-center gap-1.5 rounded-full bg-[#e31b23] px-4 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#c9151c] disabled:opacity-50"
+                                      >
+                                        <CheckCircle2 className="h-3.5 w-3.5" />
+                                        Deliver here
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isFormLocked}
+                                        onClick={() => {
+                                          setSelectedAddressId("custom");
+                                          setConfirmedSavedAddressId(null);
+                                          setIsSearchingAddress(true);
+                                        }}
+                                        className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 ring-1 ring-neutral-200 transition hover:bg-neutral-50"
+                                      >
+                                        Search address
+                                      </button>
+                                    </div>
+                                  </>
+                                ) : (
+                                  <div className="space-y-2">
+                                    <p className="text-xs font-medium text-red-700">
+                                      {isLegacyDefault
+                                        ? "Please search this address again"
+                                        : "This saved address needs to be updated before delivery. Use Search address or update it on your Profile page."}
+                                    </p>
+                                    <button
+                                      type="button"
+                                      disabled={isFormLocked}
+                                      onClick={() => {
+                                        if (isLegacyDefault) {
+                                          handleConfirmSavedAddress(item, idStr);
+                                        } else {
+                                          setSelectedAddressId("custom");
+                                          setConfirmedSavedAddressId(null);
+                                          setIsSearchingAddress(true);
+                                        }
+                                      }}
+                                      className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-[#e31b23] ring-1 ring-[#e31b23]/30 transition hover:bg-[#e31b23]/5"
+                                    >
+                                      <Search className="h-3.5 w-3.5" />
+                                      Search address
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         );
                       })}
                       <button
                         type="button"
-                        onClick={() => setSelectedAddressId("custom")}
+                        onClick={() => {
+                          setSelectedAddressId("custom");
+                          setConfirmedSavedAddressId(null);
+                          setIsSearchingAddress(!locationVerified);
+                          if (submitError) setSubmitError("");
+                        }}
+                        disabled={isFormLocked}
                         className={radioCard(selectedAddressId === "custom")}
                       >
                         <span
@@ -895,55 +1095,86 @@ export default function CheckoutModal({ onClose }: Props) {
                 {(savedAddresses.length === 0 ||
                   selectedAddressId === "custom") && (
                   <Field label="Delivery address" icon={MapPin} required>
-                    <div className="space-y-3">
-                      <input
-                        type="text"
-                        required
-                        aria-required="true"
-                        aria-invalid={addressInvalid}
-                        placeholder="Street, building or area"
-                        value={address}
-                        onChange={(e) => {
-                          setAddressLocal(e.target.value);
-                          if (submitError) setSubmitError("");
-                        }}
-                        disabled={isFormLocked}
-                        className={addressInvalid ? inputErrorCls : inputCls}
-                      />
-                      <div className="flex flex-wrap items-center justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setShowMapPicker(!showMapPicker)}
-                          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-[#e31b23] ring-1 ring-[#e31b23]/30 transition hover:bg-[#e31b23]/5"
-                        >
-                          <MapIcon className="h-3.5 w-3.5" />
-                          {showMapPicker ? "Hide map" : "Pick on map"}
-                        </button>
-                      </div>
-
-                      {showMapPicker && (
-                        <div className="space-y-2 overflow-hidden rounded-2xl bg-neutral-50 p-3 ring-1 ring-neutral-200">
-                          <p className="text-xs text-neutral-500">
-                            Tap the map to set your exact delivery spot.
-                          </p>
-                          <LeafletMapPicker
-                            initialLat={lat || 9.0765}
-                            initialLng={lng || 7.3986}
-                            onLocationSelected={(
-                              resLat,
-                              resLng,
-                              resAddress,
-                            ) => {
-                              setLat(resLat);
-                              setLng(resLng);
-                              setAddressLocal(resAddress);
-                              if (submitError) setSubmitError("");
-                            }}
+                    <div className="space-y-2.5">
+                      {resolvingAddress ? (
+                        <div className="flex items-center gap-2.5 rounded-xl bg-neutral-50 px-4 py-3 text-sm text-neutral-600 ring-1 ring-neutral-200">
+                          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#e31b23]" />
+                          <span>Confirming your street address…</span>
+                        </div>
+                      ) : locationVerified &&
+                        confirmedLocation &&
+                        !isSearchingAddress ? (
+                        <div className="space-y-2">
+                          <div
+                            aria-readonly="true"
+                            className="flex items-start gap-2.5 rounded-xl bg-emerald-50/60 px-4 py-3 ring-1 ring-emerald-200"
+                          >
+                            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                            <p className="min-w-0 flex-1 break-words text-sm font-semibold text-neutral-900">
+                              {confirmedLocation.address}
+                            </p>
+                          </div>
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              disabled={isFormLocked}
+                              onClick={() => {
+                                setIsSearchingAddress(true);
+                                if (submitError) setSubmitError("");
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-[#e31b23] ring-1 ring-[#e31b23]/30 transition hover:bg-[#e31b23]/5 disabled:opacity-50"
+                            >
+                              <Search className="h-3.5 w-3.5" />
+                              Use a different address
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5">
+                          <AddressSearch
+                            autoFocus={isSearchingAddress}
+                            disabled={isFormLocked}
+                            invalid={addressInvalid}
+                            errorMessage={locationError}
+                            onSelect={handleAddressSelected}
+                            onCancel={
+                              locationVerified
+                                ? () => setIsSearchingAddress(false)
+                                : undefined
+                            }
+                            helperText="Start typing your street, estate, or area and select a suggestion."
                           />
+                          {locationStatus !== "denied" &&
+                            locationStatus !== "requesting" && (
+                              <div className="flex justify-end">
+                                <button
+                                  type="button"
+                                  disabled={isFormLocked}
+                                  onClick={() => {
+                                    setIsSearchingAddress(false);
+                                    requestLocation();
+                                  }}
+                                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-neutral-700 ring-1 ring-neutral-200 transition hover:bg-neutral-50 disabled:opacity-50"
+                                >
+                                  <LocateFixed className="h-3.5 w-3.5 text-[#e31b23]" />
+                                  Use my current location
+                                </button>
+                              </div>
+                            )}
                         </div>
                       )}
                     </div>
                   </Field>
+                )}
+
+                {locationVerified && quoteError && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-xl bg-amber-50 px-3.5 py-2.5 text-xs font-medium leading-relaxed text-amber-900 ring-1 ring-amber-200"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                    <span>{quoteError}</span>
+                  </div>
                 )}
 
                 <Field label="Landmark" icon={Landmark} hint="Optional">
@@ -989,7 +1220,7 @@ export default function CheckoutModal({ onClose }: Props) {
                 <SummaryRow
                   icon={MapPin}
                   label="Delivery address"
-                  value={address.trim()}
+                  value={verifiedAddress}
                 />
                 {landmark.trim() && (
                   <SummaryRow
