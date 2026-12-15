@@ -9,13 +9,11 @@ import {
   DocumentText1,
   Home2,
   InfoCircle,
-  Instagram,
-  Link21,
+  Location,
   MessageQuestion,
   MessageText1,
   ProfileCircle,
   ShieldSecurity,
-  ShieldTick,
   Sms,
 } from "iconsax-react";
 import CartDrawer from "@/components/CartDrawer";
@@ -53,7 +51,7 @@ export function StorefrontFooterChrome() {
       <CookieBanner />
 
       {/* Footer */}
-      <footer className="bg-slate-950 text-white mt-16 border-t border-slate-800/80">
+      <footer className="bg-gradient-to-b from-slate-900 via-slate-950 to-black text-white mt-16 border-t border-slate-800/80">
         {/* Top */}
         <div className="w-full px-6 sm:px-10 lg:px-16 pt-14 pb-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10">
           {/* Brand */}
@@ -74,30 +72,21 @@ export function StorefrontFooterChrome() {
                   Meeshaai
                 </p>
                 <p className="text-xs text-slate-400 mt-1 tracking-wide">
-                  Gourmet Bread &amp; Egg Dining
+                  Your Breakfast made Better
                 </p>
               </div>
             </div>
 
             <p className="text-sm text-slate-400 leading-relaxed max-w-md">
-              Abuja&apos;s finest gourmet bread and egg meals, prepared fresh to
-              order and delivered hot to your door. Freshly fried eggs, artisan
-              bread, and grilled sausages — elevated.
+              A culinary lifestyle and food delivery service that provides
+              breakfast as a service and reimagines iconic African street-food
+              culture into a seamless, borderless, and social dining experience.
             </p>
 
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-2 bg-slate-900/80 border border-slate-800 px-3 py-1.5 rounded-full text-xs text-slate-300">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                 Live &amp; Delivering
-              </span>
-
-              <span className="inline-flex items-center gap-2 bg-slate-900/80 border border-slate-800 px-3 py-1.5 rounded-full text-xs text-slate-300">
-                <ShieldTick
-                  size={14}
-                  variant="Bold"
-                  className="text-emerald-400"
-                />
-                Flutterwave Secured
               </span>
             </div>
 
@@ -109,7 +98,20 @@ export function StorefrontFooterChrome() {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-slate-300 transition-all hover:border-pink-500/40 hover:text-pink-400 hover:-translate-y-0.5"
               >
-                <Instagram size={16} />
+                <svg
+                  className="h-4 w-4 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="2.5" y="2.5" width="19" height="19" rx="5" />
+                  <circle cx="12" cy="12" r="4.25" />
+                  <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+                </svg>
                 @hello.meeshaai
               </a>
 
@@ -119,7 +121,14 @@ export function StorefrontFooterChrome() {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-slate-300 transition-all hover:border-sky-500/40 hover:text-sky-400 hover:-translate-y-0.5"
               >
-                <Link21 size={16} />
+                <svg
+                  className="h-3.5 w-3.5 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                </svg>
                 @hellomeeshaai
               </a>
             </div>
@@ -145,6 +154,12 @@ export function StorefrontFooterChrome() {
                 <Link href="/#menu" className="footer-link">
                   <Category size={16} />
                   <span>Our Menu</span>
+                </Link>
+              </li>
+              <li>
+                <Link href="/orders/track" className="footer-link">
+                  <Location size={16} />
+                  <span>Track Order</span>
                 </Link>
               </li>
               <li>
@@ -235,12 +250,15 @@ export function StorefrontFooterChrome() {
         {/* Bottom */}
         <div className="border-t border-slate-800">
           <div className="w-full px-6 sm:px-10 lg:px-16 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-            <p>
-              © 2026 Meeshaai Gourmet Bread &amp; Egg Dining. All rights
-              reserved.
-            </p>
+            <p>© 2026 Meeshaai Hub. All rights reserved.</p>
 
             <div className="flex items-center flex-wrap justify-center gap-4">
+              <Link
+                href="/orders/track"
+                className="hover:text-slate-300 transition-colors"
+              >
+                Track Order
+              </Link>
               <Link
                 href="/about"
                 className="hover:text-slate-300 transition-colors"

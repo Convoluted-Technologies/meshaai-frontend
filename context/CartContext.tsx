@@ -59,6 +59,7 @@ interface CartContextType {
   clearCart: () => void;
   quote: QuoteResponse | null;
   quoteError: string;
+  quoteErrorCode: string;
   refreshQuote: () => void;
   lat: number;
   lng: number;
@@ -185,6 +186,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const [quote, setQuote] = useState<QuoteResponse | null>(null);
   const [quoteError, setQuoteError] = useState<string>('');
+  const [quoteErrorCode, setQuoteErrorCode] = useState<string>('');
   const [quoteRevision, setQuoteRevision] = useState<number>(0);
   const [backendWakingUp, setBackendWakingUp] = useState<boolean>(false);
 
@@ -390,6 +392,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
             if (data.serviceable === false) {
               const reason = data.reason || 'OUT_OF_ZONE';
+              setQuoteErrorCode(reason);
               if (reason === 'OUT_OF_ZONE') {
                 setLocationStatus('out_of_zone');
                 setQuoteError("We don't deliver to your GPS location yet. You can still order — enter your address in checkout.");
@@ -398,6 +401,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
               } else if (reason === 'ORDERING_PAUSED') {
                 setQuoteError('Ordering is temporarily closed. Please check back soon.');
               }
+            } else {
+              setQuoteErrorCode('');
             }
           }
         } catch { }
@@ -421,6 +426,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setLng(newLng);
     setAddress(newAddress);
     setLocationStatus('granted');
+    setQuote(null);
+    setQuoteError('');
+    setQuoteErrorCode('');
     try {
       localStorage.setItem(STORAGE_LOC_KEY, JSON.stringify({ lat: newLat, lng: newLng, address: newAddress, landmark }));
     } catch { }
@@ -516,14 +524,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         options: toQuoteOptionPayload(l.options),
       }));
 
-    if (items.length === 0) { setQuote(null); setQuoteError(''); return; }
+    if (items.length === 0) { setQuote(null); setQuoteError(''); setQuoteErrorCode(''); return; }
 
     // Don't run quote until we have coordinates
-    if (!lat || !lng) { setQuote(null); return; }
+    if (!lat || !lng) { setQuote(null); setQuoteErrorCode(''); return; }
 
     const timer = setTimeout(async () => {
       try {
         setQuoteError('');
+        setQuoteErrorCode('');
         const res = await fetch('/api/quote', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -532,6 +541,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.quote) {
           setQuote(data.quote);
+          setQuoteErrorCode('');
           if (data.quote.mode === 'NOW' || data.quote.mode === 'PRE_ORDER') {
             setFulfillmentMode(data.quote.mode);
           }
@@ -542,6 +552,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         } else {
           setQuote(null);
           const errorCode = data.code || data.errorCode || '';
+          setQuoteErrorCode(errorCode);
           if (errorCode === 'OUT_OF_ZONE') {
             setLocationStatus('out_of_zone');
             setQuoteError("We don't deliver to your current location yet. You can still place an order — just enter your address manually in checkout.");
@@ -556,6 +567,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           }
         }
       } catch {
+        setQuoteErrorCode('NETWORK_ERROR');
         setQuoteError('Network error calculating quote. Please try again.');
       }
     }, 400);
@@ -591,7 +603,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       presets, loadingCatalog, backendWakingUp,
       cart, totalCartCount, getPresetCartQty, isCartOpen, setIsCartOpen,
       addToCart, updateQuantity, removeFromCart, clearCart,
-      quote, quoteError, refreshQuote,
+      quote, quoteError, quoteErrorCode, refreshQuote,
       lat, lng, address, landmark, phone, note,
       setAddress, setLandmark, setPhone, setNote, setLat, setLng,
       setManualLocation,

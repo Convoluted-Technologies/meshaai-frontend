@@ -760,4 +760,19 @@ export interface AdminOrderRefundPayload {
   reason?: string;
 }
 
+// ─── Admin Exchange Rates (synced 1:1 with AdminExchangeRateController) ────
+export interface AdminExchangeRate {
+  id: number;
+  baseCurrency: string;
+  quoteCurrency: string;
+  rate: number;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface AdminExchangeRateUpdatePayload {
+  rate: number;
+}
+
+
 
