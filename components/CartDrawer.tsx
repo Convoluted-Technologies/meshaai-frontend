@@ -453,16 +453,23 @@ export default function CartDrawer() {
                             formatPrice(quote.subtotalKobo)}
                         </dd>
                       </div>
-                      <div className="flex justify-between text-neutral-500">
+                      <div className="flex items-center justify-between text-neutral-500">
                         <dt>
                           Delivery
                           {quote.deliveryDistanceKm
                             ? ` (${quote.deliveryDistanceKm} km)`
                             : ""}
                         </dt>
-                        <dd className="tabular-nums">
-                          {quote.deliveryFeeFormatted ||
-                            formatPrice(quote.deliveryFeeKobo)}
+                        <dd className="flex items-center gap-2 tabular-nums">
+                          {quote.deliveryFeeKobo === 0 && (
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                              Free
+                            </span>
+                          )}
+                          <span>
+                            {quote.deliveryFeeFormatted ||
+                              formatPrice(quote.deliveryFeeKobo)}
+                          </span>
                         </dd>
                       </div>
                       <div className="flex justify-between border-t border-neutral-200 pt-2.5 text-base font-black">
