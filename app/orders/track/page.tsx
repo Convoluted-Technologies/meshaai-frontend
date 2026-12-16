@@ -73,24 +73,14 @@ const STEPS: ReadonlyArray<{
     desc: "Payment received & verified",
   },
   {
-    key: "CONFIRMED",
-    label: "Kitchen Accepted",
-    desc: "Order queued for preparation",
-  },
-  {
     key: "PREPARING",
-    label: "Cooking",
-    desc: "Chef is preparing your fresh meal",
+    label: "Preparation",
+    desc: "Chef is preparing your meal",
   },
   {
     key: "OUT_FOR_DELIVERY",
     label: "Out for Delivery",
     desc: "Rider is on the way with your meal",
-  },
-  {
-    key: "DELIVERED",
-    label: "Delivered",
-    desc: "Enjoy your warm meal!",
   },
 ];
 
@@ -114,15 +104,14 @@ function getStepIndex(status: OrderStatus): number {
       return 0;
     case "PAID":
     case "SCHEDULED":
-      return 1;
     case "CONFIRMED":
-      return 2;
+      return 1;
     case "PREPARING":
-      return 3;
+      return 2;
     case "OUT_FOR_DELIVERY":
-      return 4;
+      return 3;
     case "DELIVERED":
-      return 5;
+      return STEPS.length;
     default:
       return 0;
   }
@@ -177,7 +166,6 @@ function OrderTrackerContent() {
   const [order, setOrder] = useState<OrderTrackingData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
 
   // Cancellation state
   const [cancelling, setCancelling] = useState(false);
@@ -220,7 +208,6 @@ function OrderTrackerContent() {
           ) as unknown as OrderTrackingData;
           setOrder(nextOrder);
           setTrackedPhone(normalizedPhone);
-          setLastRefreshed(new Date());
           setError("");
         } else if (!isSilent) {
           const problem = isRecord(data) ? data : null;
@@ -488,35 +475,30 @@ function OrderTrackerContent() {
       {order && (
         <div className="space-y-6">
           {/* Order Header Card */}
-          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-100 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div>
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="text-2xl font-black font-mono text-slate-900">
-                  #{order.code}
-                </span>
-                <span
-                  className={`text-[11px] font-black uppercase px-3 py-1 rounded-full ${getStatusBadgeClasses(
-                    order.status
-                  )}`}
-                >
-                  {formatOrderStatus(order.status)}
-                </span>
-              </div>
-              <p className="text-xs text-slate-400 mt-1">
-                {order.createdAt
-                  ? new Date(order.createdAt).toLocaleString()
-                  : "Recently placed"}
-                {lastRefreshed && (
-                  <span className="ml-2 text-slate-400">
-                    • Refreshed: {lastRefreshed.toLocaleTimeString()}
+          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-100 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-2xl font-black font-mono text-slate-900">
+                    #{order.code}
                   </span>
-                )}
-              </p>
-            </div>
+                  <span
+                    className={`text-[11px] font-black uppercase px-3 py-1 rounded-full ${getStatusBadgeClasses(
+                      order.status
+                    )}`}
+                  >
+                    {formatOrderStatus(order.status)}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400 mt-1">
+                  {order.createdAt
+                    ? new Date(order.createdAt).toLocaleString()
+                    : "Recently placed"}
+                </p>
+              </div>
 
-            <div className="flex flex-wrap items-center gap-3">
               {typeof order.totalKobo === "number" && order.totalKobo > 0 && (
-                <div className="text-right">
+                <div className="sm:text-right">
                   <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">
                     Total Amount
                   </span>
@@ -528,35 +510,39 @@ function OrderTrackerContent() {
                   </span>
                 </div>
               )}
-
-              {order.status === "PENDING_PAYMENT" && (
-                <button
-                  type="button"
-                  onClick={() => void handlePayNow()}
-                  disabled={initiatingPayment || cancelling}
-                  className="px-4 py-2 bg-[#e31b23] hover:bg-[#c9151c] text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-md shadow-red-500/20 transition-all disabled:opacity-60"
-                >
-                  {initiatingPayment
-                    ? "Starting Payment…"
-                    : order.paymentStatus === "FAILED" ||
-                        order.paymentStatus === "ABANDONED" ||
-                        order.paymentStatus === "MISMATCH"
-                      ? "Retry Payment"
-                      : "Pay Now"}
-                </button>
-              )}
-
-              {isCancellable && (
-                <button
-                  type="button"
-                  onClick={openCancelModal}
-                  disabled={initiatingPayment}
-                  className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-[#e31b23] text-xs font-bold rounded-xl transition-all disabled:opacity-60"
-                >
-                  Cancel Order
-                </button>
-              )}
             </div>
+
+            {(order.status === "PENDING_PAYMENT" || isCancellable) && (
+              <div className="flex flex-row items-center gap-2.5 pt-3 border-t border-slate-100">
+                {order.status === "PENDING_PAYMENT" && (
+                  <button
+                    type="button"
+                    onClick={() => void handlePayNow()}
+                    disabled={initiatingPayment || cancelling}
+                    className="inline-flex h-10 items-center justify-center whitespace-nowrap px-5 bg-[#e31b23] hover:bg-[#c9151c] text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-md shadow-red-500/20 transition-all disabled:opacity-60"
+                  >
+                    {initiatingPayment
+                      ? "Starting Payment…"
+                      : order.paymentStatus === "FAILED" ||
+                          order.paymentStatus === "ABANDONED" ||
+                          order.paymentStatus === "MISMATCH"
+                        ? "Retry Payment"
+                        : "Pay Now"}
+                  </button>
+                )}
+
+                {isCancellable && (
+                  <button
+                    type="button"
+                    onClick={openCancelModal}
+                    disabled={initiatingPayment}
+                    className="inline-flex h-10 items-center justify-center whitespace-nowrap px-5 bg-rose-50 hover:bg-rose-100 text-[#e31b23] text-xs font-bold rounded-xl transition-all disabled:opacity-60"
+                  >
+                    Cancel Order
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {paymentInitError && (
@@ -575,30 +561,20 @@ function OrderTrackerContent() {
               order.paymentStatus === "MISMATCH") && (
               <div
                 role="alert"
-                className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="bg-rose-50 border border-rose-200 rounded-2xl p-4"
               >
-                <div>
-                  <p className="text-xs font-black text-rose-950">
-                    {order.paymentStatus === "MISMATCH"
-                      ? "Payment Mismatch Detected"
-                      : order.paymentStatus === "ABANDONED"
-                        ? "Payment Window Closed"
-                        : "Payment Failed"}
-                  </p>
-                  <p className="text-xs text-rose-800 mt-0.5 leading-relaxed">
-                    {order.paymentStatus === "MISMATCH"
-                      ? "The amount or currency verified did not match your order total. Retry payment or contact support with your order code."
-                      : "Your previous payment attempt was not completed. Tap Retry Payment to finish checking out before this order expires."}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void handlePayNow()}
-                  disabled={initiatingPayment}
-                  className="shrink-0 px-4 py-2 bg-[#e31b23] hover:bg-[#c9151c] text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all disabled:opacity-60"
-                >
-                  {initiatingPayment ? "Launching…" : "Retry Payment"}
-                </button>
+                <p className="text-xs font-black text-rose-950">
+                  {order.paymentStatus === "MISMATCH"
+                    ? "Payment Mismatch Detected"
+                    : order.paymentStatus === "ABANDONED"
+                      ? "Payment Window Closed"
+                      : "Payment Failed"}
+                </p>
+                <p className="text-xs text-rose-800 mt-0.5 leading-relaxed">
+                  {order.paymentStatus === "MISMATCH"
+                    ? "The amount or currency verified did not match your order total. Retry payment or contact support with your order code."
+                    : "Your previous payment attempt was not completed. Tap Retry Payment above to finish checking out before this order expires."}
+                </p>
               </div>
             )}
 
@@ -662,15 +638,14 @@ function OrderTrackerContent() {
                     Your order is paid and reserved for the kitchen&apos;s next
                     opening window
                     {formattedScheduledFor ? ` (${formattedScheduledFor})` : ""}.
-                    It will automatically move to Kitchen Accepted once
-                    released.
+                    It will automatically move to Preparation once released.
                   </p>
                 </div>
               )}
 
               <div className="relative">
-                {/* 6-Step Canonical Progression */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+                {/* 4-Step Delivery Progression */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   {STEPS.map((step, idx) => {
                     const isDone = idx <= currentStep;
                     const isCurrent = idx === currentStep;
