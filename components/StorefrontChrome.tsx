@@ -21,28 +21,41 @@ import CookieBanner from "@/components/CookieBanner";
 import FloatingCartButton from "@/components/FloatingCartButton";
 import FoodCursor from "@/components/FoodCursor";
 
-function isRiderRoute(pathname: string | null): boolean {
-  return pathname === "/rider" || Boolean(pathname?.startsWith("/rider/"));
+/**
+ * Internal operator/portal routes that must never render customer storefront
+ * chrome (marketing footer, cart drawer, floating cart button, cookie banner,
+ * or storefront food cursor).
+ */
+function isPortalRoute(pathname: string | null): boolean {
+  if (!pathname) return false;
+  return (
+    pathname === "/rider" ||
+    pathname.startsWith("/rider/") ||
+    pathname === "/mshsuper" ||
+    pathname.startsWith("/mshsuper/") ||
+    pathname === "/ops" ||
+    pathname.startsWith("/ops/")
+  );
 }
 
 /**
- * Renders the storefront food cursor on all non-`/rider` routes.
+ * Renders the storefront food cursor on customer-facing routes only.
  */
 export function StorefrontCursor() {
   const pathname = usePathname();
-  if (isRiderRoute(pathname)) return null;
+  if (isPortalRoute(pathname)) return null;
   return <FoodCursor />;
 }
 
 /**
  * Renders customer storefront overlays (`CartDrawer`, `FloatingCartButton`,
- * `CookieBanner`) and marketing `<footer>` on all non-`/rider` routes.
- * Rendering directly inside this client boundary ensures `/rider` routes receive
- * zero storefront chrome DOM or serialized footer RSC payload.
+ * `CookieBanner`) and marketing `<footer>` on customer-facing routes only.
+ * Excludes internal portals (`/rider`, `/mshsuper`, `/ops`) so dashboards render
+ * cleanly with zero marketing footer or `mt-16` white gap.
  */
 export function StorefrontFooterChrome() {
   const pathname = usePathname();
-  if (isRiderRoute(pathname)) return null;
+  if (isPortalRoute(pathname)) return null;
 
   return (
     <>

@@ -71,8 +71,8 @@ export function formatCoordinates(
 }
 
 /**
- * Builds the Google Maps navigation URL for a delivery order:
- * 1. Exact `https://maps.google.com/?q={latitude},{longitude}` when coordinates are finite.
+ * Builds the Google Maps directions URL for a delivery order:
+ * 1. `https://www.google.com/maps/dir/?api=1&destination={latitude},{longitude}` when coordinates are finite.
  * 2. Fallback to encoded `deliveryAddress` when coordinates are absent/non-finite.
  * 3. `null` only when both coordinates and delivery address are unavailable.
  */
@@ -80,12 +80,12 @@ export function buildGoogleMapsUrl(
   order: Pick<RiderPoolOrder, "latitude" | "longitude" | "deliveryAddress">
 ): string | null {
   if (hasFiniteCoordinates(order.latitude, order.longitude)) {
-    return `https://maps.google.com/?q=${order.latitude},${order.longitude as number}`;
+    return `https://www.google.com/maps/dir/?api=1&destination=${order.latitude},${order.longitude as number}`;
   }
 
   const trimmedAddress = order.deliveryAddress?.trim();
   if (trimmedAddress) {
-    return `https://maps.google.com/?q=${encodeURIComponent(trimmedAddress)}`;
+    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(trimmedAddress)}`;
   }
 
   return null;
