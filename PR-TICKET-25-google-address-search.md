@@ -6,14 +6,14 @@ Replaces the Leaflet tap-to-pin map and free-text delivery address inputs across
 ## What Was Built
 - **Google Maps Platform Helper (`lib/googleMaps.ts`):**
   - Lazily loads Maps JavaScript API (`v=weekly`, `loading=async`) via a singleton script loader with timeout and `gm_authFailure` handling.
-  - Reverse geocodes GPS coordinates via `google.maps.importLibrary('geocoding')` without `location_type`/`result_type` filters, preferring `ROOFTOP` (non-`plus_code` first), then `street_address`/`route`, formatted most-specific-first (`street_number`, `route`, `neighborhood`/`sublocality`, `locality`, LGA, state).
+  - Reverse geocodes GPS coordinates via `google.maps.importLibrary('geocoding')` without `location_type`/`result_type` filters, requiring a street (`route`) component on `ROOFTOP` or `street_address`/`route` results (rejecting vague area-only results), formatted most-specific-first (`street_number`, `route`, `neighborhood`/`sublocality`, `locality`, LGA, state).
   - Queries Google Places API (New) (`AutocompleteSuggestion.fetchAutocompleteSuggestions` + `place.fetchFields`) with one `AutocompleteSessionToken` per search session and country restriction from `NEXT_PUBLIC_PLACES_REGION_CODES` (default `ng`).
   - Exports exact zero-tolerance pair validation (`isConfirmedLocationMatch`, `isValidCoordinatePair`).
 - **Address Search Component (`components/AddressSearch.tsx`):**
   - Debounced Places (New) search input with stale-response filtering, keyboard navigation, high `z-index` mobile-safe suggestion list, and clear error states on missing key or script/API failure.
   - Typing without selecting a suggestion never confirms a location.
 - **Confirmed Location State (`context/CartContext.tsx`):**
-  - Atomically writes and verifies `{ lat, lng, address, verified: true }` pairs via `setManualLocation` and GPS reverse geocoding in `requestLocation` (with stale-request protection).
+  - Atomically writes and verifies `{ lat, lng, address, verified: true }` pairs via `setManualLocation` and GPS reverse geocoding in `requestLocation` (with stale-request protection and a `100m` GPS accuracy ceiling so imprecise fixes prompt **Search address** instead of auto-confirming).
   - Treats legacy `localStorage` entries lacking `verified: true` as unconfirmed so returning customers confirm once.
   - Never invents an address on reverse-geocode failure and points out-of-zone messages to **Search address**.
 - **Customer Flows (`components/CartDrawer.tsx`, `components/CheckoutModal.tsx`, `app/profile/page.tsx`):**

@@ -440,22 +440,21 @@ function readFormattableText(field: GoogleFormattableText | undefined): string {
 
 // ── Reverse Geocoding (GPS Allowed Flow) ─────────────────────────────────────
 
-const FALLBACK_SPECIFIC_TYPES = new Set([
-  'premise',
-  'subpremise',
-  'neighborhood',
-  'sublocality',
-  'sublocality_level_1',
-  'locality',
-]);
+function hasStreetComponent(
+  components: GoogleAddressComponentLegacy[] | undefined
+): boolean {
+  if (!Array.isArray(components) || components.length === 0) return false;
+  return readComponentValue(components, ['route']).length > 0;
+}
 
 /**
  * Reverse geocodes `(lat, lng)` using Google Geocoding API without `location_type`
- * or `result_type` filters. Selects the first `ROOFTOP` result when available,
- * otherwise the first `street_address` or `route` result, and formats the address
- * most-specific-first from Google's address components.
+ * or `result_type` filters. Selects the first `ROOFTOP` result with a street when
+ * available, otherwise the first `street_address` or `route` result with a street,
+ * and formats the address most-specific-first from Google's address components.
  *
- * Throws `GoogleMapsError` on failure — never invents an address.
+ * Rejects vague area-only results (no street) and throws `GoogleMapsError` on
+ * failure — never invents an address.
  */
 export async function reverseGeocodeCoords(lat: number, lng: number): Promise<string> {
   if (!isValidCoordinatePair(lat, lng)) {
@@ -487,34 +486,27 @@ export async function reverseGeocodeCoords(lat: number, lng: number): Promise<st
     );
   }
 
-  // Priority 1: Exact building (ROOFTOP), preferring non-plus_code results
-  const rooftop =
-    results.find(
-      (r) =>
-        r.geometry?.location_type === 'ROOFTOP' &&
-        (!Array.isArray(r.types) || !r.types.includes('plus_code'))
-    ) || results.find((r) => r.geometry?.location_type === 'ROOFTOP');
+  // Priority 1: Exact building (ROOFTOP) with an actual street, excluding plus_code-only results
+  const rooftop = results.find(
+    (r) =>
+      r.geometry?.location_type === 'ROOFTOP' &&
+      (!Array.isArray(r.types) || !r.types.includes('plus_code')) &&
+      hasStreetComponent(r.address_components)
+  );
 
-  // Priority 2: street_address or route
+  // Priority 2: street_address or route with an actual street component
   const streetOrRoute = results.find(
     (r) =>
       Array.isArray(r.types) &&
-      (r.types.includes('street_address') || r.types.includes('route'))
+      (r.types.includes('street_address') || r.types.includes('route')) &&
+      hasStreetComponent(r.address_components)
   );
 
-  // Priority 3: Specific named area (never bare plus_code-only results)
-  const specificArea = results.find(
-    (r) =>
-      Array.isArray(r.types) &&
-      !r.types.includes('plus_code') &&
-      r.types.some((t) => FALLBACK_SPECIFIC_TYPES.has(t))
-  );
-
-  const chosen = rooftop || streetOrRoute || specificArea;
+  const chosen = rooftop || streetOrRoute;
   if (!chosen) {
     throw new GoogleMapsError(
       'GEOCODE_NO_RESULTS',
-      'We could not pinpoint a street address for your location. Please use Search address.'
+      'We could only detect a general area without a street name. Please use Search address.'
     );
   }
 

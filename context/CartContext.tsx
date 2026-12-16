@@ -503,6 +503,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   // ── Location permission, GPS & Google reverse geocoding ───────────────────
+  const MAX_GPS_ACCURACY_METERS = 100;
+
   const requestLocation = useCallback(() => {
     const reqSeq = ++locationRequestSeqRef.current;
     setLocationError('');
@@ -522,7 +524,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       async (pos) => {
         if (reqSeq !== locationRequestSeqRef.current) return;
 
-        const { latitude, longitude } = pos.coords;
+        const { latitude, longitude, accuracy } = pos.coords;
         if (!isValidCoordinatePair(latitude, longitude)) {
           setLatState(0);
           setLngState(0);
@@ -532,6 +534,24 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           setLocationStatus('unavailable');
           setLocationError(
             'Could not read a valid GPS position. Use Search address to set your delivery location.'
+          );
+          return;
+        }
+
+        // Reject imprecise GPS/IP/Wi-Fi fixes (>100m accuracy) rather than auto-confirming a wrong spot
+        if (
+          typeof accuracy === 'number' &&
+          Number.isFinite(accuracy) &&
+          accuracy > MAX_GPS_ACCURACY_METERS
+        ) {
+          setLatState(0);
+          setLngState(0);
+          setAddressState('');
+          setConfirmedLocation(null);
+          setResolvingAddress(false);
+          setLocationStatus('unavailable');
+          setLocationError(
+            'Your detected location is not accurate enough for delivery. Please use Search address.'
           );
           return;
         }

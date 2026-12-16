@@ -373,7 +373,10 @@ export default function CartDrawer() {
                         </p>
                       </div>
                     </div>
-                    <div className="flex justify-end">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <span className="text-xs font-medium text-neutral-500">
+                        Is this right?
+                      </span>
                       <button
                         type="button"
                         onClick={() => setShowAddressSearch(true)}
