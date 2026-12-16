@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
-import dynamic from "next/dynamic";
 import {
   ShoppingBag,
   X,
@@ -15,28 +14,16 @@ import {
   Plus,
   Minus,
   ArrowRight,
-  Pencil,
-  Map as MapIcon,
+  Search,
   ChefHat,
   Clock,
   LocateFixed,
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { formatPrepOptionsLabel } from "@/lib/prepOptions";
+import type { ConfirmedLocation } from "@/lib/googleMaps";
+import AddressSearch from "@/components/AddressSearch";
 import CheckoutModal from "@/components/CheckoutModal";
-
-// Leaflet requires `window`, so load on the client only
-const LeafletMapPicker = dynamic(
-  () => import("@/components/LeafletMapPicker"),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="grid h-64 animate-pulse place-items-center rounded-2xl bg-neutral-100 text-xs text-neutral-400">
-        Loading map…
-      </div>
-    ),
-  },
-);
 
 /**
  * Formats an ISO-8601 opening timestamp (e.g. `2026-12-15T06:00:00+01:00`) into
@@ -96,16 +83,19 @@ export default function CartDrawer() {
     removeFromCart,
     formatPrice,
     locationStatus,
+    locationVerified,
+    resolvingAddress,
+    locationError,
+    needsLegacyLocationConfirmation,
+    requestLocation,
     setManualLocation,
-    lat,
-    lng,
     address,
     fulfillmentMode,
     scheduledTime,
   } = useCart();
 
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
-  const [showMapPicker, setShowMapPicker] = useState(false);
+  const [showAddressSearch, setShowAddressSearch] = useState(false);
   const pathname = usePathname();
 
   // Escape to close + lock page scroll while the drawer is open
@@ -130,12 +120,6 @@ export default function CartDrawer() {
   const cartEntries = Object.entries(cart).filter(([_, line]) => line.qty > 0);
   const itemCount = cartEntries.reduce((s, [_, l]) => s + l.qty, 0);
 
-  const showLocationBanner =
-    cartEntries.length > 0 &&
-    ["requesting", "denied", "unavailable", "out_of_zone"].includes(
-      locationStatus,
-    );
-
   const isOutOfZone = locationStatus === "out_of_zone";
   const isOperationallyClosed =
     quoteErrorCode === "KITCHEN_PAUSED" ||
@@ -144,30 +128,32 @@ export default function CartDrawer() {
   const isClosestKitchenActive =
     Boolean(quote) && !quoteError && !isOperationallyClosed && !isOutOfZone;
 
-  // Checkout stays disabled until we have coordinates (GPS or map pick)
-  const hasValidCoordinates = lat !== 0 && lng !== 0;
-  const hasLocationGranted =
-    hasValidCoordinates &&
+  // Checkout requires a verified (lat, lng, address) pair from Google GPS reverse-geocode or Search address
+  const hasConfirmedLocation =
+    locationVerified &&
+    !resolvingAddress &&
     (locationStatus === "granted" || locationStatus === "out_of_zone");
   const canCheckout =
-    cartEntries.length > 0 && !isOperationallyClosed && hasLocationGranted;
-  const needsLocation =
-    locationStatus === "denied" ||
-    locationStatus === "unavailable" ||
-    !hasValidCoordinates;
+    cartEntries.length > 0 && !isOperationallyClosed && hasConfirmedLocation;
+  const needsLocation = !hasConfirmedLocation;
+
+  const showLocationBanner =
+    cartEntries.length > 0 &&
+    (resolvingAddress ||
+      ["requesting", "denied", "unavailable", "out_of_zone"].includes(
+        locationStatus,
+      ) ||
+      (needsLegacyLocationConfirmation && !locationVerified));
 
   function openCheckout() {
+    if (!hasConfirmedLocation) return;
     setIsCheckoutOpen(true);
     setIsCartOpen(false);
   }
 
-  function handleMapConfirm(coords: {
-    lat: number;
-    lng: number;
-    address: string;
-  }) {
-    setManualLocation(coords.lat, coords.lng, coords.address);
-    setShowMapPicker(false);
+  function handleAddressSelected(loc: ConfirmedLocation) {
+    setManualLocation(loc.lat, loc.lng, loc.address);
+    setShowAddressSearch(false);
   }
 
   const banners = {
@@ -175,32 +161,66 @@ export default function CartDrawer() {
       icon: LocateFixed,
       tone: "bg-amber-50 text-amber-900 ring-amber-200",
       title: "Finding your location…",
-      body: "Allow location access in your browser so we can price delivery.",
+      body: "Allow location access in your browser so we can find your street address and price delivery.",
+      action: "Search address",
+      allowRetryGps: false,
+    },
+    resolving: {
+      icon: Loader2,
+      tone: "bg-amber-50 text-amber-900 ring-amber-200",
+      title: "Confirming your street address…",
+      body: "Matching your location with Google to auto-fill your delivery address.",
       action: null,
+      allowRetryGps: false,
     },
     denied: {
       icon: MapPinOff,
       tone: "bg-red-50 text-red-900 ring-red-200",
       title: "Location access denied",
-      body: "Pick your delivery spot on the map to continue to checkout.",
-      action: "Pick on map",
+      body: "Use Search address to find and confirm your delivery address.",
+      action: "Search address",
+      allowRetryGps: false,
     },
     unavailable: {
       icon: AlertTriangle,
       tone: "bg-red-50 text-red-900 ring-red-200",
-      title: "Location unavailable",
-      body: "This device can't share its location. Pick your spot on the map instead.",
-      action: "Open map",
+      title: "Could not detect your address",
+      body:
+        locationError ||
+        "This device can't share its location. Use Search address instead.",
+      action: "Search address",
+      allowRetryGps: false,
     },
     out_of_zone: {
       icon: Globe,
       tone: "bg-orange-50 text-orange-900 ring-orange-200",
       title: "Outside our direct delivery zone",
-      body: "You can still order. Adjust your pin and our team will confirm availability.",
-      action: "Adjust pin",
+      body: "Use Search address to choose a delivery address inside our service area.",
+      action: "Search address",
+      allowRetryGps: false,
+    },
+    reconfirm: {
+      icon: MapPin,
+      tone: "bg-amber-50 text-amber-900 ring-amber-200",
+      title: "Confirm your delivery address",
+      body: "Please confirm your address once using your current location or Search address.",
+      action: "Search address",
+      allowRetryGps: true,
     },
   } as const;
-  const banner = banners[locationStatus as keyof typeof banners];
+
+  type BannerKey = keyof typeof banners;
+  const bannerKey: BannerKey | null = resolvingAddress
+    ? "resolving"
+    : locationStatus === "requesting" ||
+        locationStatus === "denied" ||
+        locationStatus === "unavailable" ||
+        locationStatus === "out_of_zone"
+      ? locationStatus
+      : needsLegacyLocationConfirmation && !locationVerified
+        ? "reconfirm"
+        : null;
+  const banner = bannerKey ? banners[bannerKey] : null;
 
   return (
     <>
@@ -265,54 +285,106 @@ export default function CartDrawer() {
                   </div>
                 )}
 
-              {showLocationBanner && !showMapPicker && banner && (
+              {showLocationBanner && !showAddressSearch && banner && (
                 <div
                   className={`flex items-start gap-3 rounded-2xl p-4 ring-1 ${banner.tone}`}
                 >
-                  <banner.icon className="mt-0.5 h-5 w-5 shrink-0" />
+                  <banner.icon
+                    className={`mt-0.5 h-5 w-5 shrink-0 ${
+                      bannerKey === "resolving" ? "animate-spin" : ""
+                    }`}
+                  />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-bold">{banner.title}</p>
                     <p className="mt-0.5 text-xs leading-relaxed opacity-80">
                       {banner.body}
                     </p>
-                    {banner.action && (
-                      <button
-                        onClick={() => setShowMapPicker(true)}
-                        className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-[#e31b23] shadow-sm transition hover:bg-neutral-50"
-                      >
-                        <MapIcon className="h-3.5 w-3.5" />
-                        {banner.action}
-                      </button>
+                    {(banner.action || banner.allowRetryGps) && (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                        {banner.action && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAddressSearch(true)}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-[#e31b23] shadow-sm transition hover:bg-neutral-50"
+                          >
+                            <Search className="h-3.5 w-3.5" />
+                            {banner.action}
+                          </button>
+                        )}
+                        {banner.allowRetryGps && (
+                          <button
+                            type="button"
+                            onClick={requestLocation}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-3 py-1.5 text-xs font-semibold text-neutral-700 ring-1 ring-neutral-200 transition hover:bg-white"
+                          >
+                            <LocateFixed className="h-3.5 w-3.5" />
+                            Use my location
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>
               )}
 
-              {showMapPicker && (
-                <LeafletMapPicker
-                  initialLat={lat || 9.0765}
-                  initialLng={lng || 7.3986}
-                  onConfirm={handleMapConfirm}
-                  onCancel={() => setShowMapPicker(false)}
-                />
+              {showAddressSearch && (
+                <div className="space-y-2.5 rounded-2xl bg-neutral-50 p-3.5 ring-1 ring-neutral-200">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-neutral-800">
+                      Search address
+                    </p>
+                    {locationStatus !== "denied" &&
+                      locationStatus !== "requesting" &&
+                      !resolvingAddress && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowAddressSearch(false);
+                            requestLocation();
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#e31b23] hover:underline"
+                        >
+                          <LocateFixed className="h-3 w-3" />
+                          Use my location
+                        </button>
+                      )}
+                  </div>
+                  <AddressSearch
+                    autoFocus
+                    onSelect={handleAddressSelected}
+                    onCancel={() => setShowAddressSearch(false)}
+                    helperText="Type your street, estate, or area and select a suggestion."
+                  />
+                </div>
               )}
 
-              {hasLocationGranted &&
-                !showMapPicker &&
+              {hasConfirmedLocation &&
+                !showAddressSearch &&
                 cartEntries.length > 0 && (
-                  <div className="flex items-center gap-3 rounded-2xl bg-neutral-50 p-3.5 ring-1 ring-neutral-200/70">
-                    <MapPin className="h-5 w-5 shrink-0 text-[#e31b23]" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold">
-                        {address || "Location confirmed"}
-                      </p>
+                  <div className="rounded-2xl bg-neutral-50 p-3.5 ring-1 ring-neutral-200/70 space-y-2">
+                    <div className="flex items-start gap-2.5">
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#e31b23]" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
+                          Delivery address
+                        </p>
+                        <p className="break-words text-sm font-semibold text-neutral-900">
+                          {address}
+                        </p>
+                      </div>
                     </div>
-                    <button
-                      onClick={() => setShowMapPicker(true)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-[#e31b23] ring-1 ring-neutral-200 transition hover:bg-neutral-50"
-                    >
-                      <Pencil className="h-3 w-3" /> Change
-                    </button>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <span className="text-xs font-medium text-neutral-500">
+                        Is this right?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddressSearch(true)}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-[#e31b23] ring-1 ring-neutral-200 transition hover:bg-neutral-50"
+                      >
+                        <Search className="h-3 w-3" /> Use a different address
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -482,7 +554,7 @@ export default function CartDrawer() {
                     </dl>
                   )}
 
-                  {!quote && !quoteError && hasLocationGranted && (
+                  {!quote && !quoteError && hasConfirmedLocation && (
                     <div className="flex items-center gap-2 py-1 text-xs text-neutral-400">
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       Calculating delivery fee…
@@ -497,14 +569,27 @@ export default function CartDrawer() {
               <div className="shrink-0 space-y-2.5 border-t border-neutral-100 bg-white p-4 sm:p-5">
                 <button
                   onClick={
-                    needsLocation ? () => setShowMapPicker(true) : openCheckout
+                    needsLocation
+                      ? () => setShowAddressSearch(true)
+                      : openCheckout
                   }
-                  disabled={needsLocation ? false : !canCheckout}
+                  disabled={
+                    resolvingAddress
+                      ? true
+                      : needsLocation
+                        ? false
+                        : !canCheckout
+                  }
                   className="flex h-14 w-full items-center justify-between rounded-full bg-[#e31b23] px-6 text-sm font-bold text-white shadow-lg shadow-[#e31b23]/25 transition hover:bg-[#c9151c] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  {needsLocation ? (
+                  {resolvingAddress ? (
                     <span className="flex w-full items-center justify-center gap-2">
-                      <MapPin className="h-4 w-4" /> Set delivery location
+                      <Loader2 className="h-4 w-4 animate-spin" /> Confirming
+                      your address…
+                    </span>
+                  ) : needsLocation ? (
+                    <span className="flex w-full items-center justify-center gap-2">
+                      <Search className="h-4 w-4" /> Search address
                     </span>
                   ) : (
                     <>
@@ -521,9 +606,9 @@ export default function CartDrawer() {
                   )}
                 </button>
 
-                {needsLocation && (
+                {needsLocation && !resolvingAddress && (
                   <p className="text-center text-xs text-neutral-500">
-                    We need a delivery location before you can check out.
+                    Confirm your delivery address before checking out.
                   </p>
                 )}
               </div>

@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
+import AddressSearch from "@/components/AddressSearch";
 import { useCart, SupportedCurrency } from "@/context/CartContext";
 import { formatPrepOptionsLabel } from "@/lib/prepOptions";
+import { ConfirmedLocation, isValidCoordinatePair } from "@/lib/googleMaps";
 import type { OrderItemOption } from "@/lib/types";
 import {
   getStoredCustomerSession,
@@ -16,23 +17,13 @@ import {
 import { resolveErrorMessage } from "@/lib/errorCodes";
 import { formatMinorCurrency } from "@/lib/currency";
 
-// Dynamically load LeafletMapPicker for address picker
-const LeafletMapPicker = dynamic(() => import("@/components/LeafletMapPicker"), {
-  ssr: false,
-  loading: () => (
-    <div className="h-60 bg-slate-100 animate-pulse rounded-2xl flex items-center justify-center text-xs text-slate-400">
-      Loading OpenStreetMap…
-    </div>
-  ),
-});
-
 interface CustomerAddress {
   id?: string;
   label?: string;
   address: string;
   landmark?: string;
-  latitude?: number;
-  longitude?: number;
+  latitude: number;
+  longitude: number;
   isDefault?: boolean;
 }
 
@@ -57,7 +48,13 @@ type AuthMode = "choice" | "login" | "register" | "register-otp";
 type ProfileTab = "orders" | "addresses" | "settings";
 
 export default function ProfilePage() {
-  const { formatPrice, currency, setCurrency } = useCart();
+  const {
+    formatPrice,
+    currency,
+    setCurrency,
+    confirmedLocation,
+    locationVerified,
+  } = useCart();
 
   const [session, setSession] = useState<CustomerSession | null>(null);
   const [authMode, setAuthMode] = useState<AuthMode>("choice");
@@ -97,14 +94,13 @@ export default function ProfilePage() {
   const [editCurrency, setEditCurrency] = useState<SupportedCurrency>("NGN");
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Add Address Modal
+  // Add Address Modal (new saved addresses require a Google-confirmed location)
   const [showAddAddress, setShowAddAddress] = useState(false);
   const [newAddrLabel, setNewAddrLabel] = useState("Home");
-  const [newAddrText, setNewAddrText] = useState("");
+  const [selectedNewAddress, setSelectedNewAddress] =
+    useState<ConfirmedLocation | null>(null);
   const [newAddrLandmark, setNewAddrLandmark] = useState("");
-  const [newAddrLat, setNewAddrLat] = useState(9.0765);
-  const [newAddrLng, setNewAddrLng] = useState(7.3986);
-  const [showAddrMap, setShowAddrMap] = useState(false);
+  const [addressFormError, setAddressFormError] = useState("");
   const [savingAddress, setSavingAddress] = useState(false);
 
   // Cancel order modal
@@ -328,7 +324,20 @@ export default function ProfilePage() {
   // ── Address Book Actions ─────────────────────────────────────────────────
   async function handleAddAddress(e: React.FormEvent) {
     e.preventDefault();
-    if (!session?.token || !newAddrText.trim()) return;
+    if (!session?.token) return;
+    if (
+      !selectedNewAddress ||
+      selectedNewAddress.verified !== true ||
+      !isValidCoordinatePair(selectedNewAddress.lat, selectedNewAddress.lng) ||
+      !selectedNewAddress.address.trim()
+    ) {
+      setAddressFormError(
+        "Please search and select a verified address before saving."
+      );
+      return;
+    }
+
+    setAddressFormError("");
     setSavingAddress(true);
     try {
       const res = await fetch("/api/me/locations", {
@@ -339,23 +348,26 @@ export default function ProfilePage() {
         },
         body: JSON.stringify({
           label: newAddrLabel,
-          address: newAddrText.trim(),
+          address: selectedNewAddress.address.trim(),
           landmark: newAddrLandmark.trim(),
-          latitude: newAddrLat,
-          longitude: newAddrLng,
+          latitude: selectedNewAddress.lat,
+          longitude: selectedNewAddress.lng,
         }),
       });
       if (res.ok) {
         setShowAddAddress(false);
-        setNewAddrText("");
+        setSelectedNewAddress(null);
         setNewAddrLandmark("");
+        setAddressFormError("");
         fetchAddresses(session.token);
       } else {
         const data = await res.json();
-        setError(resolveErrorMessage(data, "Failed to save address."));
+        setAddressFormError(
+          resolveErrorMessage(data, "Failed to save address.")
+        );
       }
     } catch {
-      setError("Network error saving address.");
+      setAddressFormError("Network error saving address.");
     } finally {
       setSavingAddress(false);
     }
@@ -659,7 +671,12 @@ export default function ProfilePage() {
                 <div className="flex items-center justify-between">
                   <h3 className="font-bold text-slate-900 text-sm">Your Delivery Locations</h3>
                   <button
-                    onClick={() => setShowAddAddress(true)}
+                    onClick={() => {
+                      setSelectedNewAddress(null);
+                      setNewAddrLandmark("");
+                      setAddressFormError("");
+                      setShowAddAddress(true);
+                    }}
                     className="px-4 py-2 bg-[#e31b23] hover:bg-[#c9151c] text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-red-500/20"
                   >
                     + Add New Address
@@ -702,11 +719,6 @@ export default function ProfilePage() {
                             <p className="text-[11px] text-slate-500 mt-1">Landmark: {addr.landmark}</p>
                           )}
                         </div>
-                        {addr.latitude && addr.longitude && (
-                          <p className="text-[10px] text-slate-400 font-mono">
-                            📍 {addr.latitude.toFixed(4)}, {addr.longitude.toFixed(4)}
-                          </p>
-                        )}
                       </div>
                     ))}
                   </div>
@@ -1066,41 +1078,67 @@ export default function ProfilePage() {
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block">
-                      Address Details
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setShowAddrMap(!showAddrMap)}
-                      className="text-xs font-bold text-[#e31b23] hover:underline"
-                    >
-                      📍 {showAddrMap ? "Hide Map" : "Pin on Map"}
-                    </button>
-                  </div>
+                  <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block mb-1.5">
+                    Delivery Address <span className="text-[#e31b23]">*</span>
+                  </label>
 
-                  {showAddrMap && (
-                    <div className="border border-slate-200 rounded-2xl p-2 bg-slate-50 mb-2">
-                      <LeafletMapPicker
-                        initialLat={newAddrLat}
-                        initialLng={newAddrLng}
-                        onLocationSelected={(latVal, lngVal, addrStr) => {
-                          setNewAddrLat(latVal);
-                          setNewAddrLng(lngVal);
-                          setNewAddrText(addrStr);
+                  {selectedNewAddress ? (
+                    <div className="space-y-2">
+                      <div
+                        aria-readonly="true"
+                        className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm font-semibold text-slate-900 break-words"
+                      >
+                        {selectedNewAddress.address}
+                      </div>
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedNewAddress(null);
+                            setAddressFormError("");
+                          }}
+                          className="text-xs font-bold text-[#e31b23] hover:underline"
+                        >
+                          Use a different address
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      <AddressSearch
+                        autoFocus
+                        onSelect={(loc) => {
+                          setSelectedNewAddress(loc);
+                          setAddressFormError("");
                         }}
+                        invalid={Boolean(addressFormError)}
+                        helperText="Search for your street, estate, or area and select a suggestion."
                       />
+                      {locationVerified && confirmedLocation && (
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedNewAddress(confirmedLocation);
+                              setAddressFormError("");
+                            }}
+                            className="text-xs font-bold text-[#e31b23] hover:underline"
+                          >
+                            Use my current confirmed location
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
 
-                  <input
-                    type="text"
-                    placeholder="Street, estate, or area name"
-                    value={newAddrText}
-                    onChange={(e) => setNewAddrText(e.target.value)}
-                    required
-                    className="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-slate-900 focus:outline-none focus:border-[#e31b23]"
-                  />
+                  {addressFormError && (
+                    <p
+                      role="alert"
+                      className="mt-2 text-xs font-semibold text-[#e31b23]"
+                    >
+                      {addressFormError}
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -1119,15 +1157,19 @@ export default function ProfilePage() {
                 <div className="flex gap-2 pt-2">
                   <button
                     type="button"
-                    onClick={() => setShowAddAddress(false)}
+                    onClick={() => {
+                      setShowAddAddress(false);
+                      setSelectedNewAddress(null);
+                      setAddressFormError("");
+                    }}
                     className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    disabled={savingAddress}
-                    className="flex-1 py-3 bg-[#e31b23] hover:bg-[#c9151c] text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-lg shadow-red-500/20"
+                    disabled={savingAddress || !selectedNewAddress}
+                    className="flex-1 py-3 bg-[#e31b23] hover:bg-[#c9151c] text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-lg shadow-red-500/20 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {savingAddress ? "Saving…" : "Save Location"}
                   </button>
