@@ -21,7 +21,11 @@ export async function POST(req: NextRequest) {
     const data = await res.json();
     if (!res.ok) {
       return NextResponse.json(
-        { title: 'OTP Request Failed', detail: data?.message || data?.detail || 'Failed to send OTP' },
+        {
+          title: 'OTP Request Failed',
+          detail: data?.message || data?.detail || 'Failed to send OTP',
+          code: data?.code || data?.errorCode,
+        },
         { status: res.status }
       );
     }

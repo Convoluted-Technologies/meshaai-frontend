@@ -21,7 +21,11 @@ export async function POST(req: NextRequest) {
     const data = await res.json();
     if (!res.ok) {
       return NextResponse.json(
-        { title: 'Invalid OTP', detail: data?.message || data?.detail || 'The OTP provided is invalid or has expired.' },
+        {
+          title: 'Invalid OTP',
+          detail: data?.message || data?.detail || 'The OTP provided is invalid or has expired.',
+          code: data?.code || data?.errorCode,
+        },
         { status: res.status }
       );
     }

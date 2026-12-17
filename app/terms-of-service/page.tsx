@@ -26,7 +26,7 @@ export default function TermsOfServicePage() {
             Terms of Service
           </h1>
           <p className="text-sm text-slate-500 mt-2">
-            Last updated: October 20, 2026 &nbsp;·&nbsp; Effective: October 20, 2026
+            Last updated: October 20, 2026
           </p>
         </div>
 

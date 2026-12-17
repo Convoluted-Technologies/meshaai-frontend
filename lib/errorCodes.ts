@@ -18,6 +18,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   OTP_LOCKED:               'Too many failed attempts. Your account is temporarily locked for 15 minutes.',
   RATE_LIMIT_EXCEEDED:      'Too many requests. Please wait a moment before trying again.',
   CUSTOMER_BLOCKED:         'Your account has been restricted. Please contact Meeshaai customer support.',
+  EMAIL_ALREADY_EXISTS:      'An account with this email already exists. Please use another email or log in.',
+  CUSTOMER_ALREADY_REGISTERED: 'This phone number already has an account. Please log in instead.',
   SMS_DELIVERY_FAILED:      'Unable to send SMS at this moment. Please try again in 1 minute.',
 
   // Delivery / zone
