@@ -14,8 +14,17 @@ import {
   clearCustomerSession,
   CustomerSession,
 } from "@/lib/api/backendClient";
-import { resolveErrorMessage } from "@/lib/errorCodes";
+import { resolveErrorMessage, getErrorMessage } from "@/lib/errorCodes";
 import { formatMinorCurrency } from "@/lib/currency";
+
+// Register flow: show a mapped message for known error codes, otherwise a plain message for that step
+const SEND_CODE_ERROR = "Unable to send verification code at the moment. Please try again.";
+const VERIFY_CODE_ERROR = "Unable to verify the code at the moment. Please try again.";
+const CREATE_ACCOUNT_ERROR = "Unable to create your account at the moment. Please try again.";
+
+function registerError(data: { code?: string; errorCode?: string } | null | undefined, fallback: string): string {
+  return getErrorMessage(data?.code || data?.errorCode) || fallback;
+}
 
 interface CustomerAddress {
   id?: string;
@@ -86,6 +95,8 @@ export default function ProfilePage() {
   // Register OTP
   const [otpValue, setOtpValue] = useState("");
   const [devOtp, setDevOtp] = useState("");
+  // Set once the phone is verified, so a failed account step can retry without a new OTP
+  const [verifiedPhone, setVerifiedPhone] = useState<{ token: string; customerId: string } | null>(null);
 
   // Edit Profile Modal
   const [showEditProfile, setShowEditProfile] = useState(false);
@@ -206,18 +217,22 @@ export default function ProfilePage() {
       setError("All fields are required to create your account.");
       return;
     }
+    if (regPassword.length < 6) {
+      setError("Password must be at least 6 characters.");
+      return;
+    }
+    // Phone already verified: retry only the account step
+    if (verifiedPhone) {
+      await createAccount(verifiedPhone.token, verifiedPhone.customerId);
+      return;
+    }
     setError("");
     setLoading(true);
     try {
-      const res = await fetch("/api/auth/register", {
+      const res = await fetch("/api/auth/otp/request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: regName.trim(),
-          phone: regPhone.trim(),
-          email: regEmail.trim(),
-          password: regPassword,
-        }),
+        body: JSON.stringify({ phone: regPhone.trim() }),
       });
       const data = await res.json();
       if (res.ok) {
@@ -225,10 +240,10 @@ export default function ProfilePage() {
         if (data.devOtp) setDevOtp(data.devOtp);
         setAuthMode("register-otp");
       } else {
-        setError(resolveErrorMessage(data, "Registration failed."));
+        setError(registerError(data, SEND_CODE_ERROR));
       }
     } catch {
-      setError("Network error. Please try again.");
+      setError(SEND_CODE_ERROR);
     } finally {
       setLoading(false);
     }
@@ -250,24 +265,62 @@ export default function ProfilePage() {
       });
       const data = await res.json();
       if (res.ok && data.token) {
+        const customerId = String(data.customer?.id || "");
+        setVerifiedPhone({ token: data.token, customerId });
+        setLoading(false);
+        await createAccount(data.token, customerId);
+        return;
+      } else {
+        setError(registerError(data, VERIFY_CODE_ERROR));
+      }
+    } catch {
+      setError(VERIFY_CODE_ERROR);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Saves email + password on the phone-verified customer (POST /api/v1/me/account)
+  async function createAccount(token: string, customerId: string) {
+    setError("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/me/account", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          email: regEmail.trim(),
+          password: regPassword,
+          name: regName.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
         const user: CustomerSession = {
-          id: data.customer?.id || "",
-          name: data.customer?.name || regName,
+          id: String(data.id || customerId),
+          name: data.name || regName.trim(),
           phone: regPhone,
-          email: regEmail,
-          token: data.token,
+          email: data.email || regEmail.trim(),
+          token,
         };
         storeCustomerSession(user);
         setSession(user);
+        setVerifiedPhone(null);
         setEditName(user.name);
         setEditEmail(user.email || "");
-        fetchOrders(data.token);
-        fetchAddresses(data.token);
+        fetchOrders(token);
+        fetchAddresses(token);
       } else {
-        setError(resolveErrorMessage(data, "Invalid code."));
+        // Phone stays verified; the customer fixes the details and presses Create Account
+        setError(registerError(data, CREATE_ACCOUNT_ERROR));
+        setAuthMode("register");
       }
     } catch {
-      setError("Network error verifying code.");
+      setError(CREATE_ACCOUNT_ERROR);
+      setAuthMode("register");
     } finally {
       setLoading(false);
     }
@@ -865,7 +918,8 @@ export default function ProfilePage() {
                       placeholder="08012345678"
                       value={regPhone}
                       onChange={(e) => setRegPhone(e.target.value)}
-                      className="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-slate-900 font-mono focus:outline-none focus:border-[#e31b23]"
+                      disabled={!!verifiedPhone}
+                      className="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-slate-900 font-mono focus:outline-none focus:border-[#e31b23] disabled:opacity-60"
                     />
                   </div>
                   <div>
@@ -909,7 +963,9 @@ export default function ProfilePage() {
                     disabled={loading}
                     className="w-full py-3.5 bg-[#e31b23] hover:bg-[#c9151c] text-white text-xs font-black uppercase tracking-wider rounded-2xl shadow-lg shadow-red-500/20 transition-all disabled:opacity-50"
                   >
-                    {loading ? "Sending code…" : "Send Verification Code"}
+                    {verifiedPhone
+                      ? loading ? "Creating account…" : "Create Account"
+                      : loading ? "Sending code…" : "Send Verification Code"}
                   </button>
                 </form>
               </div>
@@ -955,7 +1011,7 @@ export default function ProfilePage() {
                     disabled={loading || otpValue.length < 4}
                     className="w-full py-3.5 bg-[#e31b23] hover:bg-[#c9151c] text-white text-xs font-black uppercase tracking-wider rounded-2xl shadow-lg shadow-red-500/20 transition-all disabled:opacity-50"
                   >
-                    {loading ? "Verifying…" : "Activate & Continue"}
+                    {loading ? "Verifying…" : "Verify & Create Account"}
                   </button>
                 </form>
               </div>

@@ -73,10 +73,10 @@ export default function Footer() {
             <ul className="space-y-2 text-sm">
               <li>
                 <a 
-                  href="mailto:support@meeshaai.com" 
+                  href="mailto:hello.meeshaai@gmail.com" 
                   className="hover:text-red-400 transition-colors"
                 >
-                  support@meeshaai.com
+                  hello.meeshaai@gmail.com
                 </a>
               </li>
               <li>
