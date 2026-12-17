@@ -7,7 +7,6 @@ import {
   Lightbulb,
   Star,
   Mail,
-  Phone,
   Clock,
   CheckCircle2,
   Loader2,
@@ -224,12 +223,6 @@ export default function FeedbackPage() {
       value: "hello.meeshaai@gmail.com",
       href: "mailto:hello.meeshaai@gmail.com",
     },
-    {
-      icon: Phone,
-      label: "Call",
-      value: "+234 801 234 5678",
-      href: "tel:+2348012345678",
-    },
     { icon: Clock, label: "We reply within", value: "24–48 hours" },
   ];
 
@@ -295,7 +288,6 @@ export default function FeedbackPage() {
                 <li>Be specific so we can help faster</li>
                 <li>Add your order code if it's about an order</li>
                 <li>Check spam if our reply doesn't arrive</li>
-                <li>For urgent issues, call us</li>
               </ul>
             </div>
           </aside>
