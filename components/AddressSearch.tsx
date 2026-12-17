@@ -6,10 +6,12 @@ import {
   ConfirmedLocation,
   GoogleAutocompleteSessionToken,
   GoogleMapsError,
+  GoogleMapsErrorCode,
   PlaceSuggestionItem,
   createPlacesSessionToken,
   fetchAddressSuggestions,
   isGoogleMapsKeyConfigured,
+  isGoogleMapsUnavailableError,
   resolvePlaceSuggestion,
 } from "@/lib/googleMaps";
 
@@ -18,6 +20,8 @@ export interface AddressSearchProps {
   onSelect: (location: ConfirmedLocation) => void;
   /** Optional cancel handler (e.g. closing an inline search panel). */
   onCancel?: () => void;
+  /** Called if Google Maps/Places becomes unavailable so the parent can activate fallback mode. */
+  onGoogleUnavailable?: (code: GoogleMapsErrorCode) => void;
   placeholder?: string;
   disabled?: boolean;
   autoFocus?: boolean;
@@ -44,6 +48,7 @@ const MIN_QUERY_LENGTH = 3;
 export default function AddressSearch({
   onSelect,
   onCancel,
+  onGoogleUnavailable,
   placeholder = "Search street, estate, or area…",
   disabled = false,
   autoFocus = false,
@@ -61,11 +66,7 @@ export default function AddressSearch({
   const [hasSearched, setHasSearched] = useState(false);
   const [touchedWithoutSelect, setTouchedWithoutSelect] = useState(false);
   const [activeIndex, setActiveIndex] = useState<number>(-1);
-  const [internalError, setInternalError] = useState<string>(() =>
-    isGoogleMapsKeyConfigured()
-      ? ""
-      : "Address search is currently unavailable because Google Maps is not configured."
-  );
+  const [internalError, setInternalError] = useState<string>("");
 
   // One Places session token per search session; cleared after selection or input clear
   const sessionTokenRef = useRef<GoogleAutocompleteSessionToken | null>(null);
@@ -105,12 +106,19 @@ export default function AddressSearch({
         setActiveIndex(results.length > 0 ? 0 : -1);
       } catch (err: unknown) {
         if (requestSeq !== searchSeqRef.current) return;
+        setSuggestions([]);
+        setHasSearched(false);
+        if (isGoogleMapsUnavailableError(err)) {
+          const code = (err as GoogleMapsError).code;
+          console.warn("[AddressSearch] Google Places unavailable:", code, err);
+          setInternalError("");
+          onGoogleUnavailable?.(code);
+          return;
+        }
         const msg =
           err instanceof GoogleMapsError || err instanceof Error
             ? err.message
             : "Unable to load address suggestions right now. Please try again.";
-        setSuggestions([]);
-        setHasSearched(false);
         setInternalError(msg);
       } finally {
         if (requestSeq === searchSeqRef.current) {
@@ -122,7 +130,7 @@ export default function AddressSearch({
     return () => {
       window.clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, onGoogleUnavailable]);
 
   function handleQueryChange(nextValue: string) {
     setQuery(nextValue);
@@ -132,9 +140,11 @@ export default function AddressSearch({
       setSuggestions([]);
       setIsSearching(false);
       setHasSearched(false);
-      setInternalError(
-        "Address search is currently unavailable because Google Maps is not configured."
+      setInternalError("");
+      console.warn(
+        "[AddressSearch] MISSING_API_KEY: NEXT_PUBLIC_GOOGLE_MAPS_API_KEY is not set."
       );
+      onGoogleUnavailable?.("MISSING_API_KEY");
       return;
     }
 
@@ -176,6 +186,13 @@ export default function AddressSearch({
       setActiveIndex(-1);
       onSelect(confirmed);
     } catch (err: unknown) {
+      if (isGoogleMapsUnavailableError(err)) {
+        const code = (err as GoogleMapsError).code;
+        console.warn("[AddressSearch] Place details unavailable:", code, err);
+        setInternalError("");
+        onGoogleUnavailable?.(code);
+        return;
+      }
       const msg =
         err instanceof GoogleMapsError || err instanceof Error
           ? err.message

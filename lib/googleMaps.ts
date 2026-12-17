@@ -6,12 +6,17 @@
  * renders an interactive map or invents fallback coordinates/addresses.
  */
 
+export type ConfirmedLocationSource = 'google' | 'manual';
+
 export interface ConfirmedLocation {
   lat: number;
   lng: number;
   address: string;
   verified: true;
+  source: ConfirmedLocationSource;
 }
+
+export const MANUAL_ADDRESS_MIN_LENGTH = 10;
 
 export interface PlaceSuggestionItem {
   placeId: string;
@@ -41,6 +46,27 @@ export class GoogleMapsError extends Error {
     this.name = 'GoogleMapsError';
     this.code = code;
   }
+}
+
+const FALLBACK_TRIGGER_ERROR_CODES: ReadonlySet<GoogleMapsErrorCode> = new Set([
+  'MISSING_API_KEY',
+  'SCRIPT_LOAD_FAILED',
+  'AUTH_FAILURE',
+  'GEOCODE_FAILED',
+  'PLACES_FAILED',
+  'PLACE_DETAILS_FAILED',
+]);
+
+/**
+ * Returns true when an error indicates Google Maps is unavailable and the
+ * storefront should enter GPS + typed-address fallback mode.
+ * Intentionally excludes `GEOCODE_NO_RESULTS` and `INVALID_COORDINATES`.
+ */
+export function isGoogleMapsUnavailableError(err: unknown): boolean {
+  return (
+    err instanceof GoogleMapsError &&
+    FALLBACK_TRIGGER_ERROR_CODES.has(err.code)
+  );
 }
 
 // ── Minimal strict typings for Google Maps JS API (v=weekly, importLibrary) ──
@@ -242,20 +268,22 @@ export function loadGoogleMapsApi(): Promise<GoogleMapsNamespace> {
   }
 
   if (authFailureDetected) {
+    console.warn('[GoogleMaps] AUTH_FAILURE: Maps JS API authentication failed.');
     return Promise.reject(
       new GoogleMapsError(
         'AUTH_FAILURE',
-        'Address search could not authenticate with Google Maps. Please try again later.'
+        "Type your delivery address below. We'll use your current location for delivery."
       )
     );
   }
 
   const apiKey = getGoogleMapsApiKey();
   if (!apiKey) {
+    console.warn('[GoogleMaps] MISSING_API_KEY: NEXT_PUBLIC_GOOGLE_MAPS_API_KEY is empty.');
     return Promise.reject(
       new GoogleMapsError(
         'MISSING_API_KEY',
-        'Address search is currently unavailable because Google Maps is not configured.'
+        "Type your delivery address below. We'll use your current location for delivery."
       )
     );
   }
@@ -300,20 +328,22 @@ export function loadGoogleMapsApi(): Promise<GoogleMapsNamespace> {
     window.gm_authFailure = () => {
       authFailureDetected = true;
       prevAuthFailure?.();
+      console.warn('[GoogleMaps] AUTH_FAILURE: gm_authFailure triggered.');
       fail(
         new GoogleMapsError(
           'AUTH_FAILURE',
-          'Address search could not authenticate with Google Maps. Please try again later.'
+          "Type your delivery address below. We'll use your current location for delivery."
         ),
         false
       );
     };
 
     const timeoutId = window.setTimeout(() => {
+      console.warn('[GoogleMaps] SCRIPT_LOAD_FAILED: Timed out loading Maps JS API.');
       fail(
         new GoogleMapsError(
           'SCRIPT_LOAD_FAILED',
-          'Timed out loading Google Maps address search. Check your connection and try again.'
+          "Type your delivery address below. We'll use your current location for delivery."
         )
       );
     }, SCRIPT_LOAD_TIMEOUT_MS);
@@ -322,10 +352,11 @@ export function loadGoogleMapsApi(): Promise<GoogleMapsNamespace> {
       if (window.google?.maps?.importLibrary) {
         succeed(window.google.maps);
       } else {
+        console.warn('[GoogleMaps] SCRIPT_LOAD_FAILED: importLibrary missing after script load.');
         fail(
           new GoogleMapsError(
             'SCRIPT_LOAD_FAILED',
-            'Google Maps loaded without the Places library. Please try again.'
+            "Type your delivery address below. We'll use your current location for delivery."
           )
         );
       }
@@ -344,10 +375,11 @@ export function loadGoogleMapsApi(): Promise<GoogleMapsNamespace> {
       apiKey
     )}&v=weekly&loading=async&callback=__meeshaaiGoogleMapsInit`;
     script.onerror = () => {
+      console.warn('[GoogleMaps] SCRIPT_LOAD_FAILED: Failed to load Maps JS API script.');
       fail(
         new GoogleMapsError(
           'SCRIPT_LOAD_FAILED',
-          'Unable to load Google Maps address search. Check your internet connection and try again.'
+          "Type your delivery address below. We'll use your current location for delivery."
         )
       );
     };
@@ -473,9 +505,10 @@ export async function reverseGeocodeCoords(lat: number, lng: number): Promise<st
     results = Array.isArray(response?.results) ? response.results : [];
   } catch (err: unknown) {
     if (err instanceof GoogleMapsError) throw err;
+    console.warn('[GoogleMaps] GEOCODE_FAILED:', err);
     throw new GoogleMapsError(
       'GEOCODE_FAILED',
-      'Unable to resolve your street address automatically. Please use Search address.'
+      "Type your delivery address below. We'll use your current location for delivery."
     );
   }
 
@@ -587,15 +620,16 @@ export async function fetchAddressSuggestions(
     return items;
   } catch (err: unknown) {
     if (err instanceof GoogleMapsError) throw err;
+    console.warn('[GoogleMaps] PLACES_FAILED:', err);
     throw new GoogleMapsError(
       'PLACES_FAILED',
-      'Unable to load address suggestions right now. Please try again.'
+      "Type your delivery address below. We'll use your current location for delivery."
     );
   }
 }
 
 /**
- * Resolves a selected Places API (New) suggestion to a verified `{ lat, lng, address, verified: true }`
+ * Resolves a selected Places API (New) suggestion to a verified `{ lat, lng, address, verified: true, source: 'google' }`
  * pair using `place.fetchFields`.
  */
 export async function resolvePlaceSuggestion(
@@ -609,9 +643,10 @@ export async function resolvePlaceSuggestion(
 
     const coords = readLatLng(place.location);
     if (!coords) {
+      console.warn('[GoogleMaps] PLACE_DETAILS_FAILED: Place missing location coordinates.');
       throw new GoogleMapsError(
         'PLACE_DETAILS_FAILED',
-        'That suggestion is missing delivery coordinates. Please choose a more specific address.'
+        "Type your delivery address below. We'll use your current location for delivery."
       );
     }
 
@@ -621,9 +656,10 @@ export async function resolvePlaceSuggestion(
       item.fullText.trim();
 
     if (!formattedAddress) {
+      console.warn('[GoogleMaps] PLACE_DETAILS_FAILED: Place missing formattedAddress.');
       throw new GoogleMapsError(
         'PLACE_DETAILS_FAILED',
-        'Could not read the street address for that selection. Please try another suggestion.'
+        "Type your delivery address below. We'll use your current location for delivery."
       );
     }
 
@@ -632,12 +668,14 @@ export async function resolvePlaceSuggestion(
       lng: coords.lng,
       address: formattedAddress,
       verified: true,
+      source: 'google',
     };
   } catch (err: unknown) {
     if (err instanceof GoogleMapsError) throw err;
+    console.warn('[GoogleMaps] PLACE_DETAILS_FAILED:', err);
     throw new GoogleMapsError(
       'PLACE_DETAILS_FAILED',
-      'Could not confirm that address. Please try selecting a suggestion again.'
+      "Type your delivery address below. We'll use your current location for delivery."
     );
   }
 }

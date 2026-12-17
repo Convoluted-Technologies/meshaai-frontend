@@ -36,6 +36,7 @@ import {
   isValidCoordinatePair,
 } from "@/lib/googleMaps";
 import AddressSearch from "@/components/AddressSearch";
+import ManualAddressFallback from "@/components/ManualAddressFallback";
 import {
   getStoredCustomerSession,
   storeCustomerSession,
@@ -168,6 +169,9 @@ export default function CheckoutModal({ onClose }: Props) {
     resolvingAddress,
     locationError,
     locationStatus,
+    googleMapsUnavailable,
+    pendingGpsCoords,
+    markGoogleMapsUnavailable,
     requestLocation,
     setManualLocation,
     landmark: cartLandmark,
@@ -206,6 +210,7 @@ export default function CheckoutModal({ onClose }: Props) {
   const [loadingAddresses, setLoadingAddresses] = useState(false);
 
   const [isSearchingAddress, setIsSearchingAddress] = useState(false);
+  const [isEditingManualAddress, setIsEditingManualAddress] = useState(false);
 
   const [step, setStep] = useState<Step>("form");
   const [submitError, setSubmitError] = useState("");
@@ -419,6 +424,7 @@ export default function CheckoutModal({ onClose }: Props) {
   function handleSelectSavedAddress(idStr: string) {
     setSelectedAddressId(idStr);
     setIsSearchingAddress(false);
+    setIsEditingManualAddress(false);
     if (confirmedSavedAddressId !== idStr) {
       setConfirmedSavedAddressId(null);
     }
@@ -447,10 +453,11 @@ export default function CheckoutModal({ onClose }: Props) {
   }
 
   function handleAddressSelected(loc: ConfirmedLocation) {
-    setManualLocation(loc.lat, loc.lng, loc.address);
+    setManualLocation(loc.lat, loc.lng, loc.address, loc.source);
     setSelectedAddressId("custom");
     setConfirmedSavedAddressId(null);
     setIsSearchingAddress(false);
+    setIsEditingManualAddress(false);
     if (submitError) setSubmitError("");
   }
 
@@ -477,12 +484,21 @@ export default function CheckoutModal({ onClose }: Props) {
         selectedSavedAddress.longitude,
       )
     ) {
-      return "Please search this address again";
+      return googleMapsUnavailable
+        ? "Allow location access so we can find you, then type your address."
+        : "Please search this address again";
     }
     if (isUsingSavedAddress && !isSelectedSavedAddressConfirmed) {
-      return "Please tap Deliver here to confirm your saved address, or use Search address.";
+      return googleMapsUnavailable
+        ? "Please tap Deliver here to confirm your saved address."
+        : "Please tap Deliver here to confirm your saved address, or use Search address.";
     }
     if (!isConfirmedLocationMatch(confirmedLocation, lat, lng, cartAddress)) {
+      if (googleMapsUnavailable) {
+        return pendingGpsCoords
+          ? "Type your delivery address and tap Use this address to continue."
+          : "Allow location access so we can find you, then type your address.";
+      }
       return "Please confirm your delivery address by allowing location access or using Search address.";
     }
     return "";
@@ -1021,44 +1037,50 @@ export default function CheckoutModal({ onClose }: Props) {
                                         <CheckCircle2 className="h-3.5 w-3.5" />
                                         Deliver here
                                       </button>
-                                      <button
-                                        type="button"
-                                        disabled={isFormLocked}
-                                        onClick={() => {
-                                          setSelectedAddressId("custom");
-                                          setConfirmedSavedAddressId(null);
-                                          setIsSearchingAddress(true);
-                                        }}
-                                        className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 ring-1 ring-neutral-200 transition hover:bg-neutral-50"
-                                      >
-                                        Search address
-                                      </button>
+                                      {!googleMapsUnavailable && (
+                                        <button
+                                          type="button"
+                                          disabled={isFormLocked}
+                                          onClick={() => {
+                                            setSelectedAddressId("custom");
+                                            setConfirmedSavedAddressId(null);
+                                            setIsSearchingAddress(true);
+                                          }}
+                                          className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 ring-1 ring-neutral-200 transition hover:bg-neutral-50"
+                                        >
+                                          Search address
+                                        </button>
+                                      )}
                                     </div>
                                   </>
                                 ) : (
                                   <div className="space-y-2">
                                     <p className="text-xs font-medium text-red-700">
-                                      {isLegacyDefault
-                                        ? "Please search this address again"
-                                        : "This saved address needs to be updated before delivery. Use Search address or update it on your Profile page."}
+                                      {googleMapsUnavailable
+                                        ? "This saved address needs updated coordinates. Use your current location below and type your address."
+                                        : isLegacyDefault
+                                          ? "Please search this address again"
+                                          : "This saved address needs to be updated before delivery. Use Search address or update it on your Profile page."}
                                     </p>
-                                    <button
-                                      type="button"
-                                      disabled={isFormLocked}
-                                      onClick={() => {
-                                        if (isLegacyDefault) {
-                                          handleConfirmSavedAddress(item, idStr);
-                                        } else {
-                                          setSelectedAddressId("custom");
-                                          setConfirmedSavedAddressId(null);
-                                          setIsSearchingAddress(true);
-                                        }
-                                      }}
-                                      className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-[#e31b23] ring-1 ring-[#e31b23]/30 transition hover:bg-[#e31b23]/5"
-                                    >
-                                      <Search className="h-3.5 w-3.5" />
-                                      Search address
-                                    </button>
+                                    {!googleMapsUnavailable && (
+                                      <button
+                                        type="button"
+                                        disabled={isFormLocked}
+                                        onClick={() => {
+                                          if (isLegacyDefault) {
+                                            handleConfirmSavedAddress(item, idStr);
+                                          } else {
+                                            setSelectedAddressId("custom");
+                                            setConfirmedSavedAddressId(null);
+                                            setIsSearchingAddress(true);
+                                          }
+                                        }}
+                                        className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-[#e31b23] ring-1 ring-[#e31b23]/30 transition hover:bg-[#e31b23]/5"
+                                      >
+                                        <Search className="h-3.5 w-3.5" />
+                                        Search address
+                                      </button>
+                                    )}
                                   </div>
                                 )}
                               </div>
@@ -1071,7 +1093,9 @@ export default function CheckoutModal({ onClose }: Props) {
                         onClick={() => {
                           setSelectedAddressId("custom");
                           setConfirmedSavedAddressId(null);
-                          setIsSearchingAddress(!locationVerified);
+                          setIsSearchingAddress(
+                            !googleMapsUnavailable && !locationVerified,
+                          );
                           if (submitError) setSubmitError("");
                         }}
                         disabled={isFormLocked}
@@ -1085,7 +1109,9 @@ export default function CheckoutModal({ onClose }: Props) {
                           )}
                         </span>
                         <span className="text-sm font-semibold text-neutral-700">
-                          Use a different address
+                          {googleMapsUnavailable
+                            ? "Use my current location"
+                            : "Use a different address"}
                         </span>
                       </button>
                     </div>
@@ -1103,7 +1129,8 @@ export default function CheckoutModal({ onClose }: Props) {
                         </div>
                       ) : locationVerified &&
                         confirmedLocation &&
-                        !isSearchingAddress ? (
+                        (!isSearchingAddress || googleMapsUnavailable) &&
+                        !(googleMapsUnavailable && isEditingManualAddress) ? (
                         <div className="space-y-2">
                           <div
                             aria-readonly="true"
@@ -1114,24 +1141,76 @@ export default function CheckoutModal({ onClose }: Props) {
                               {confirmedLocation.address}
                             </p>
                           </div>
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-xs font-medium text-neutral-500">
-                              Is this right?
-                            </span>
-                            <button
-                              type="button"
-                              disabled={isFormLocked}
-                              onClick={() => {
-                                setIsSearchingAddress(true);
-                                if (submitError) setSubmitError("");
-                              }}
-                              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-[#e31b23] ring-1 ring-[#e31b23]/30 transition hover:bg-[#e31b23]/5 disabled:opacity-50"
-                            >
-                              <Search className="h-3.5 w-3.5" />
-                              Use a different address
-                            </button>
-                          </div>
+                          {googleMapsUnavailable ? (
+                            <div className="flex justify-end">
+                              <button
+                                type="button"
+                                disabled={isFormLocked}
+                                onClick={() => {
+                                  setIsEditingManualAddress(true);
+                                  if (submitError) setSubmitError("");
+                                }}
+                                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-[#e31b23] ring-1 ring-[#e31b23]/30 transition hover:bg-[#e31b23]/5 disabled:opacity-50"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                                Edit address
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-medium text-neutral-500">
+                                Is this right?
+                              </span>
+                              <button
+                                type="button"
+                                disabled={isFormLocked}
+                                onClick={() => {
+                                  setIsSearchingAddress(true);
+                                  if (submitError) setSubmitError("");
+                                }}
+                                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-[#e31b23] ring-1 ring-[#e31b23]/30 transition hover:bg-[#e31b23]/5 disabled:opacity-50"
+                              >
+                                <Search className="h-3.5 w-3.5" />
+                                Use a different address
+                              </button>
+                            </div>
+                          )}
                         </div>
+                      ) : googleMapsUnavailable ? (
+                        <ManualAddressFallback
+                          key={
+                            isEditingManualAddress && confirmedLocation
+                              ? `checkout-edit-${confirmedLocation.lat}-${confirmedLocation.lng}-${confirmedLocation.address}`
+                              : "checkout-fallback"
+                          }
+                          gpsCoords={
+                            isEditingManualAddress && confirmedLocation
+                              ? {
+                                  lat: confirmedLocation.lat,
+                                  lng: confirmedLocation.lng,
+                                }
+                              : pendingGpsCoords
+                          }
+                          initialValue={
+                            isEditingManualAddress && confirmedLocation
+                              ? confirmedLocation.address
+                              : ""
+                          }
+                          isRequestingGps={
+                            !isEditingManualAddress &&
+                            locationStatus === "requesting"
+                          }
+                          gpsError={isEditingManualAddress ? "" : locationError}
+                          onRequestLocation={requestLocation}
+                          onConfirm={handleAddressSelected}
+                          onCancel={
+                            isEditingManualAddress
+                              ? () => setIsEditingManualAddress(false)
+                              : undefined
+                          }
+                          disabled={isFormLocked}
+                          invalid={addressInvalid}
+                        />
                       ) : (
                         <div className="space-y-2.5">
                           <AddressSearch
@@ -1145,6 +1224,10 @@ export default function CheckoutModal({ onClose }: Props) {
                                 ? () => setIsSearchingAddress(false)
                                 : undefined
                             }
+                            onGoogleUnavailable={(code) => {
+                              setIsSearchingAddress(false);
+                              markGoogleMapsUnavailable(code);
+                            }}
                             helperText="Start typing your street, estate, or area and select a suggestion."
                           />
                           {locationStatus !== "denied" &&
