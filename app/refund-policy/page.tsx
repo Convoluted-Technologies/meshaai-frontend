@@ -404,10 +404,10 @@ export default function RefundPolicyPage() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-slate-700">Email:</span>
                     <a 
-                      href="mailto:support@meeshaai.com" 
+                      href="mailto:hello.meeshaai@gmail.com" 
                       className="text-red-600 hover:text-red-700 font-semibold underline"
                     >
-                      support@meeshaai.com
+                      hello.meeshaai@gmail.com
                     </a>
                   </div>
                 </div>

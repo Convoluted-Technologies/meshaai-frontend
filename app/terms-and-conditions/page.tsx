@@ -26,7 +26,7 @@ export default function TermsAndConditionsPage() {
             Terms &amp; Conditions
           </h1>
           <p className="text-sm text-slate-500 mt-2">
-            Last updated: October 20, 2026 &nbsp;·&nbsp; Effective: October 20, 2026
+            Last updated: October 20, 2026
           </p>
         </div>
 
@@ -50,10 +50,10 @@ export default function TermsAndConditionsPage() {
           <section>
             <h2 className="text-xl font-bold text-slate-900 mb-3">2. About Meeshaai</h2>
             <p>
-              Meeshaai is a gourmet meal delivery platform specialising in freshly
-              prepared bread, egg, and sausage preset meals. We connect customers with
-              our kitchen facilities and dispatch riders for last-mile delivery within
-              our operational zones in Abuja, Nigeria.
+              Meeshaai is the culinary lifestyle and food delivery service that provides
+              breakfast as a service. We connect customers with our kitchen facilities
+              and dispatch riders for last-mile delivery within our operational zones
+              in Abuja, Nigeria.
             </p>
           </section>
 
@@ -79,7 +79,7 @@ export default function TermsAndConditionsPage() {
 
             <h3 className="text-base font-semibold text-slate-800 mb-2 mt-4">4.2 Pricing</h3>
             <ul className="list-disc list-inside space-y-1.5 text-sm">
-              <li>All prices are displayed in Nigerian Naira (₦) and include VAT where applicable.</li>
+              <li>Prices are displayed in the currency corresponding to your location or selected currency preference (for example, Nigerian Naira (₦) in Nigeria or US Dollars ($) in the United States) and include VAT where applicable.</li>
               <li>Delivery fees are calculated based on your delivery location and displayed before payment.</li>
               <li>Prices are subject to change without notice. The price shown at checkout is the price you pay.</li>
               <li>Promotional prices are valid only for the stated period and cannot be combined with other offers unless explicitly stated.</li>
@@ -208,8 +208,8 @@ export default function TermsAndConditionsPage() {
             </p>
             <p className="text-sm mt-3">
               Before initiating formal proceedings, we encourage you to contact us at{" "}
-              <a href="mailto:support@Meeshaai.com" className="text-amber-600 hover:underline font-medium">
-                support@Meeshaai.com
+              <a href="mailto:hello.meeshaai@gmail.com" className="text-amber-600 hover:underline font-medium">
+                hello.meeshaai@gmail.com
               </a>{" "}
               to seek an amicable resolution.
             </p>
@@ -229,7 +229,7 @@ export default function TermsAndConditionsPage() {
             <h2 className="text-xl font-bold text-slate-900 mb-3">14. Contact</h2>
             <div className="mt-3 p-4 bg-slate-50 rounded-2xl border border-slate-200 text-sm space-y-1">
               <p className="font-semibold text-slate-900">Meeshaai Customer Support</p>
-              <p>Email: <a href="mailto:support@Meeshaai.com" className="text-amber-600 hover:underline">support@Meeshaai.com</a></p>
+              <p>Email: <a href="mailto:hello.meeshaai@gmail.com" className="text-amber-600 hover:underline">hello.meeshaai@gmail.com</a></p>
               <p>Address: Abuja, Nigeria</p>
             </div>
           </section>
