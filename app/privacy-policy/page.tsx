@@ -28,7 +28,7 @@ export default function PrivacyPolicyPage() {
             Privacy Policy
           </h1>
           <p className="text-sm text-slate-500 mt-2">
-            Last updated: October 20, 2026 &nbsp;·&nbsp; Effective: October 20, 2026
+            Last updated: October 20, 2026
           </p>
         </div>
 
@@ -148,8 +148,8 @@ export default function PrivacyPolicyPage() {
             </ul>
             <p className="text-sm mt-3">
               To exercise any of these rights, contact us at{" "}
-              <a href="mailto:privacy@Meeshaai.com" className="text-amber-600 hover:underline font-medium">
-                privacy@Meeshaai.com
+              <a href="mailto:hello.meeshaai@gmail.com" className="text-amber-600 hover:underline font-medium">
+                hello.meeshaai@gmail.com
               </a>. We will respond within 30 days.
             </p>
           </section>
@@ -181,8 +181,8 @@ export default function PrivacyPolicyPage() {
             <p className="text-sm mt-3">
               Despite these measures, no system is 100% secure. If you discover a
               security vulnerability, please disclose it responsibly to{" "}
-              <a href="mailto:security@Meeshaai.com" className="text-amber-600 hover:underline font-medium">
-                security@Meeshaai.com
+              <a href="mailto:hello.meeshaai@gmail.com" className="text-amber-600 hover:underline font-medium">
+                hello.meeshaai@gmail.com
               </a>.
             </p>
           </section>
@@ -216,7 +216,7 @@ export default function PrivacyPolicyPage() {
             </p>
             <div className="mt-3 p-4 bg-slate-50 rounded-2xl border border-slate-200 text-sm space-y-1">
               <p className="font-semibold text-slate-900">Meeshaai Data Protection Officer</p>
-              <p>Email: <a href="mailto:privacy@Meeshaai.com" className="text-amber-600 hover:underline">privacy@Meeshaai.com</a></p>
+              <p>Email: <a href="mailto:hello.meeshaai@gmail.com" className="text-amber-600 hover:underline">hello.meeshaai@gmail.com</a></p>
               <p>Address: Abuja, Nigeria</p>
             </div>
           </section>

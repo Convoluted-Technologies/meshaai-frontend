@@ -213,7 +213,7 @@ export default function TermsOfServicePage() {
             <h2 className="text-xl font-bold text-slate-900 mb-3">12. Contact</h2>
             <div className="mt-3 p-4 bg-slate-50 rounded-2xl border border-slate-200 text-sm space-y-1">
               <p className="font-semibold text-slate-900">Meeshaai Customer Support</p>
-              <p>Email: <a href="mailto:support@Meeshaai.com" className="text-amber-600 hover:underline">support@Meeshaai.com</a></p>
+              <p>Email: <a href="mailto:hello.meeshaai@gmail.com" className="text-amber-600 hover:underline">hello.meeshaai@gmail.com</a></p>
               <p>Address: Abuja, Nigeria</p>
             </div>
           </section>
