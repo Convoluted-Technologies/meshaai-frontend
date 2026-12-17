@@ -551,23 +551,23 @@ export function PaymentsSection({
       {/* Header + Sub-tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-white flex items-center gap-2.5">
-            <CreditCard className="w-5 h-5 text-amber-400" aria-hidden="true" />
+          <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2.5">
+            <CreditCard className="w-5 h-5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
             <span>Payments &amp; Refunds</span>
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             Live gateway transactions, verification reconciliation, refund ledger, and currency exchange rates
           </p>
         </div>
 
-        <div className="inline-flex flex-wrap rounded-xl bg-slate-900 border border-slate-800 p-1 self-start sm:self-auto">
+        <div className="inline-flex flex-wrap rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-1 self-start sm:self-auto">
           <button
             type="button"
             onClick={() => handleSelectSubTab("transactions")}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
               subTab === "transactions"
                 ? "bg-amber-500 text-slate-950 shadow-sm"
-                : "text-slate-400 hover:text-white"
+                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
             }`}
           >
             <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
@@ -579,7 +579,7 @@ export function PaymentsSection({
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
               subTab === "refunds"
                 ? "bg-amber-500 text-slate-950 shadow-sm"
-                : "text-slate-400 hover:text-white"
+                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
             }`}
           >
             <History className="w-3.5 h-3.5" aria-hidden="true" />
@@ -591,7 +591,7 @@ export function PaymentsSection({
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
               subTab === "exchange-rates"
                 ? "bg-amber-500 text-slate-950 shadow-sm"
-                : "text-slate-400 hover:text-white"
+                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
             }`}
           >
             <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -604,16 +604,16 @@ export function PaymentsSection({
       {actionSuccess && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-xl bg-emerald-500/10 border border-emerald-500/35 px-4 py-3 text-xs text-emerald-200"
+          className="flex items-center justify-between gap-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/35 px-4 py-3 text-xs text-emerald-800 dark:text-emerald-200"
         >
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
             <span>{actionSuccess}</span>
           </div>
           <button
             type="button"
             onClick={() => setActionSuccess(null)}
-            className="text-emerald-300 hover:text-white font-bold"
+            className="text-emerald-700 hover:text-emerald-950 dark:text-emerald-300 dark:hover:text-white font-bold"
           >
             Dismiss
           </button>
@@ -623,16 +623,16 @@ export function PaymentsSection({
       {actionError && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 rounded-xl bg-red-500/10 border border-red-500/35 px-4 py-3 text-xs text-red-200"
+          className="flex items-center justify-between gap-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/35 px-4 py-3 text-xs text-red-800 dark:text-red-200"
         >
           <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-red-400 shrink-0" aria-hidden="true" />
+            <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" aria-hidden="true" />
             <span>{actionError}</span>
           </div>
           <button
             type="button"
             onClick={() => setActionError(null)}
-            className="text-red-300 hover:text-white font-bold"
+            className="text-red-700 hover:text-red-950 dark:text-red-300 dark:hover:text-white font-bold"
           >
             Dismiss
           </button>
@@ -659,7 +659,7 @@ export function PaymentsSection({
                 className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all ${
                   txStatus === st.id
                     ? "bg-amber-500 text-slate-950 border-amber-500"
-                    : "bg-slate-900 text-slate-400 border-slate-800 hover:border-slate-600 hover:text-slate-200"
+                    : "bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900 dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800 dark:hover:border-slate-600 dark:hover:text-slate-200"
                 }`}
               >
                 {st.label}
@@ -677,20 +677,20 @@ export function PaymentsSection({
               placeholder="Order code (e.g. MSH-…)"
               value={txOrderCode}
               onChange={(e) => setTxOrderCode(e.target.value)}
-              className="w-44 text-xs bg-slate-900 border border-slate-800 focus:border-amber-500 rounded-xl px-3 py-2 text-slate-100 font-mono uppercase outline-none"
+              className="w-44 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 focus:border-amber-500 rounded-xl px-3 py-2 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 font-mono uppercase outline-none"
             />
             <input
               type="text"
               placeholder="Attempt reference…"
               value={txReference}
               onChange={(e) => setTxReference(e.target.value)}
-              className="w-56 text-xs bg-slate-900 border border-slate-800 focus:border-amber-500 rounded-xl px-3 py-2 text-slate-100 font-mono outline-none"
+              className="w-56 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 focus:border-amber-500 rounded-xl px-3 py-2 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 font-mono outline-none"
             />
             <select
               value={txGateway}
               aria-label="Filter by payment gateway"
               onChange={(e) => setTxGateway(e.target.value)}
-              className="text-xs bg-slate-900 border border-slate-800 focus:border-amber-500 rounded-xl px-3 py-2 text-slate-100 outline-none"
+              className="text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 focus:border-amber-500 rounded-xl px-3 py-2 text-slate-900 dark:text-slate-100 outline-none"
             >
               <option value="">All Gateways</option>
               <option value="flutterwave">Flutterwave</option>
@@ -706,7 +706,7 @@ export function PaymentsSection({
               <button
                 type="button"
                 onClick={handleResetTxFilters}
-                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-colors"
+                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-700 dark:text-slate-300 text-xs font-semibold transition-colors"
               >
                 Reset
               </button>
@@ -723,7 +723,7 @@ export function PaymentsSection({
                 })
               }
               disabled={txLoading}
-              className="ml-auto inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition-colors disabled:opacity-50"
+              className="ml-auto inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-700 dark:text-slate-200 text-xs font-semibold shadow-xs transition-colors disabled:opacity-50"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${txLoading ? "animate-spin" : ""}`}
@@ -736,10 +736,10 @@ export function PaymentsSection({
           {txError && (
             <div
               role="alert"
-              className="flex items-center justify-between gap-3 rounded-xl bg-red-500/10 border border-red-500/35 px-4 py-3 text-xs text-red-200"
+              className="flex items-center justify-between gap-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/35 px-4 py-3 text-xs text-red-800 dark:text-red-200"
             >
               <div className="flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" aria-hidden="true" />
+                <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" aria-hidden="true" />
                 <span>{txError}</span>
               </div>
               <button
@@ -753,7 +753,7 @@ export function PaymentsSection({
                     page: txPage,
                   })
                 }
-                className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 font-bold text-red-100 shrink-0"
+                className="px-3 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-800 dark:bg-red-500/20 dark:hover:bg-red-500/30 dark:text-red-100 font-bold shrink-0 transition-colors"
               >
                 Retry
               </button>
@@ -761,10 +761,10 @@ export function PaymentsSection({
           )}
 
           {/* Transactions Table */}
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-800">
+                <thead className="bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800">
                   <tr className="text-[10px] uppercase tracking-wider text-slate-500">
                     <th className="px-4 py-3 font-semibold">Reference / Gateway</th>
                     <th className="px-4 py-3 font-semibold">Order</th>
@@ -775,12 +775,12 @@ export function PaymentsSection({
                     <th className="px-4 py-3 font-semibold">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/60">
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60">
                   {txLoading && transactions.length === 0 ? (
                     Array.from({ length: 4 }).map((_, idx) => (
                       <tr key={idx} className="animate-pulse">
                         <td colSpan={7} className="px-4 py-4">
-                          <div className="h-4 bg-slate-800 rounded w-full" />
+                          <div className="h-4 bg-slate-200 dark:bg-slate-800 rounded w-full" />
                         </td>
                       </tr>
                     ))
@@ -809,16 +809,16 @@ export function PaymentsSection({
                       return (
                         <tr
                           key={tx.id}
-                          className={`transition-colors hover:bg-slate-800/40 ${
-                            tx.status === "MISMATCH" ? "bg-rose-500/[0.04]" : ""
+                          className={`transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40 ${
+                            tx.status === "MISMATCH" ? "bg-rose-50/60 dark:bg-rose-500/[0.04]" : ""
                           }`}
                         >
                           <td className="px-4 py-3.5 align-top">
-                            <p className="font-mono font-semibold text-slate-200 text-[11px]">
+                            <p className="font-mono font-semibold text-slate-900 dark:text-slate-200 text-[11px]">
                               {tx.reference}
                             </p>
-                            <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[10px] text-slate-400">
-                              <span className="uppercase font-bold text-slate-300">
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[10px] text-slate-600 dark:text-slate-400">
+                              <span className="uppercase font-bold text-slate-700 dark:text-slate-300">
                                 {tx.gateway}
                               </span>
                               {tx.gatewayTransactionId && (
@@ -834,11 +834,11 @@ export function PaymentsSection({
                             </div>
                           </td>
 
-                          <td className="px-4 py-3.5 align-top font-mono font-bold text-amber-400 whitespace-nowrap">
+                          <td className="px-4 py-3.5 align-top font-mono font-bold text-amber-700 dark:text-amber-400 whitespace-nowrap">
                             #{tx.orderCode}
                           </td>
 
-                          <td className="px-4 py-3.5 align-top font-mono font-bold text-white whitespace-nowrap">
+                          <td className="px-4 py-3.5 align-top font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
                             <span>
                               {formatMinorCurrency(
                                 tx.expectedAmount,
@@ -856,8 +856,8 @@ export function PaymentsSection({
                                 <span
                                   className={
                                     isAmountOrCurrencyMismatch
-                                      ? "font-black text-rose-300"
-                                      : "font-semibold text-emerald-300"
+                                      ? "font-black text-rose-700 dark:text-rose-300"
+                                      : "font-semibold text-emerald-700 dark:text-emerald-300"
                                   }
                                 >
                                   {formatMinorCurrency(
@@ -872,13 +872,13 @@ export function PaymentsSection({
                                 )}
                                 {isAmountOrCurrencyMismatch && (
                                   <AlertTriangle
-                                    className="w-3.5 h-3.5 text-rose-400 shrink-0"
+                                    className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0"
                                     aria-label="Amount or currency mismatch"
                                   />
                                 )}
                               </div>
                             ) : (
-                              <span className="text-slate-600">—</span>
+                              <span className="text-slate-400 dark:text-slate-600">—</span>
                             )}
                           </td>
 
@@ -892,7 +892,7 @@ export function PaymentsSection({
                             </span>
                           </td>
 
-                          <td className="px-4 py-3.5 align-top text-slate-400 text-[11px] whitespace-nowrap">
+                          <td className="px-4 py-3.5 align-top text-slate-600 dark:text-slate-400 text-[11px] whitespace-nowrap">
                             {tx.createdAt
                               ? new Date(tx.createdAt).toLocaleString([], {
                                   month: "short",
@@ -910,7 +910,7 @@ export function PaymentsSection({
                                   type="button"
                                   disabled={verifyingId !== null}
                                   onClick={() => void handleVerifyTransaction(tx)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 font-bold text-[11px] transition-colors disabled:opacity-50"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 dark:border-amber-500/35 dark:text-amber-300 font-bold text-[11px] transition-colors disabled:opacity-50"
                                 >
                                   {verifyingId === tx.id ? (
                                     <Loader2 className="w-3 h-3 animate-spin" />
@@ -928,7 +928,7 @@ export function PaymentsSection({
                                   type="button"
                                   disabled={lookingUpRefundCode !== null}
                                   onClick={() => void handleTriggerRefundFromTx(tx)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 font-bold text-[11px] transition-colors disabled:opacity-50"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 dark:bg-red-500/10 dark:hover:bg-red-500/20 dark:border-red-500/30 dark:text-red-300 font-bold text-[11px] transition-colors disabled:opacity-50"
                                 >
                                   {lookingUpRefundCode === tx.orderCode ? (
                                     <Loader2 className="w-3 h-3 animate-spin" />
@@ -949,10 +949,10 @@ export function PaymentsSection({
             </div>
 
             {(txTotalPages > 1 || txPage > 0) && (
-              <div className="flex items-center justify-between gap-3 px-4 py-3 border-t border-slate-800 text-xs text-slate-400">
+              <div className="flex items-center justify-between gap-3 px-4 py-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
                 <span>
-                  Page <strong className="text-slate-200">{txPage + 1}</strong> of{" "}
-                  <strong className="text-slate-200">
+                  Page <strong className="text-slate-900 dark:text-slate-200">{txPage + 1}</strong> of{" "}
+                  <strong className="text-slate-900 dark:text-slate-200">
                     {Math.max(1, txTotalPages)}
                   </strong>{" "}
                   · {txTotalElements} total
@@ -962,7 +962,7 @@ export function PaymentsSection({
                     type="button"
                     disabled={txLoading || txPage <= 0}
                     onClick={() => handleTxPageChange(txPage - 1)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 font-semibold border border-slate-700"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-semibold border border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 transition-colors"
                   >
                     <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Previous</span>
@@ -971,7 +971,7 @@ export function PaymentsSection({
                     type="button"
                     disabled={txLoading || txPage >= txTotalPages - 1}
                     onClick={() => handleTxPageChange(txPage + 1)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 font-semibold border border-slate-700"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-semibold border border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 transition-colors"
                   >
                     <span>Next</span>
                     <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -997,7 +997,7 @@ export function PaymentsSection({
               placeholder="Filter by order code (e.g. MSH-…)"
               value={refundOrderCodeFilter}
               onChange={(e) => setRefundOrderCodeFilter(e.target.value)}
-              className="w-60 text-xs bg-slate-900 border border-slate-800 focus:border-amber-500 rounded-xl px-3 py-2 text-slate-100 font-mono uppercase outline-none"
+              className="w-60 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 focus:border-amber-500 rounded-xl px-3 py-2 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 font-mono uppercase outline-none"
             />
             <button
               type="submit"
@@ -1010,7 +1010,7 @@ export function PaymentsSection({
               <button
                 type="button"
                 onClick={handleResetRefundFilter}
-                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-colors"
+                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-700 dark:text-slate-300 text-xs font-semibold transition-colors"
               >
                 Clear
               </button>
@@ -1024,7 +1024,7 @@ export function PaymentsSection({
                 })
               }
               disabled={refundLoading}
-              className="ml-auto inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition-colors disabled:opacity-50"
+              className="ml-auto inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-700 dark:text-slate-200 text-xs font-semibold shadow-xs transition-colors disabled:opacity-50"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${refundLoading ? "animate-spin" : ""}`}
@@ -1037,10 +1037,10 @@ export function PaymentsSection({
           {refundError && (
             <div
               role="alert"
-              className="flex items-center justify-between gap-3 rounded-xl bg-red-500/10 border border-red-500/35 px-4 py-3 text-xs text-red-200"
+              className="flex items-center justify-between gap-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/35 px-4 py-3 text-xs text-red-800 dark:text-red-200"
             >
               <div className="flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" aria-hidden="true" />
+                <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" aria-hidden="true" />
                 <span>{refundError}</span>
               </div>
               <button
@@ -1051,17 +1051,17 @@ export function PaymentsSection({
                     page: refundPage,
                   })
                 }
-                className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 font-bold text-red-100 shrink-0"
+                className="px-3 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-800 dark:bg-red-500/20 dark:hover:bg-red-500/30 dark:text-red-100 font-bold shrink-0 transition-colors"
               >
                 Retry
               </button>
             </div>
           )}
 
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-800">
+                <thead className="bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800">
                   <tr className="text-[10px] uppercase tracking-wider text-slate-500">
                     <th className="px-4 py-3 font-semibold">Order</th>
                     <th className="px-4 py-3 font-semibold">Request Key</th>
@@ -1072,12 +1072,12 @@ export function PaymentsSection({
                     <th className="px-4 py-3 font-semibold">Created</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/60">
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60">
                   {refundLoading && refunds.length === 0 ? (
                     Array.from({ length: 4 }).map((_, idx) => (
                       <tr key={idx} className="animate-pulse">
                         <td colSpan={7} className="px-4 py-4">
-                          <div className="h-4 bg-slate-800 rounded w-full" />
+                          <div className="h-4 bg-slate-200 dark:bg-slate-800 rounded w-full" />
                         </td>
                       </tr>
                     ))
@@ -1094,20 +1094,20 @@ export function PaymentsSection({
                     refunds.map((r) => (
                       <tr
                         key={r.id}
-                        className="hover:bg-slate-800/40 transition-colors"
+                        className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
                       >
-                        <td className="px-4 py-3.5 align-top font-mono font-bold text-amber-400 whitespace-nowrap">
+                        <td className="px-4 py-3.5 align-top font-mono font-bold text-amber-700 dark:text-amber-400 whitespace-nowrap">
                           #{r.orderCode}
                         </td>
-                        <td className="px-4 py-3.5 align-top font-mono text-[11px] text-slate-300">
+                        <td className="px-4 py-3.5 align-top font-mono text-[11px] text-slate-700 dark:text-slate-300">
                           {r.requestKey || `#${r.id}`}
                         </td>
                         <td className="px-4 py-3.5 align-top">
-                          <p className="uppercase font-bold text-slate-300 text-[11px]">
+                          <p className="uppercase font-bold text-slate-800 dark:text-slate-300 text-[11px]">
                             {r.gateway}
                           </p>
                           {r.gatewayRefundId && (
-                            <p className="font-mono text-[10px] text-slate-400 mt-0.5">
+                            <p className="font-mono text-[10px] text-slate-600 dark:text-slate-400 mt-0.5">
                               Refund: {r.gatewayRefundId}
                             </p>
                           )}
@@ -1117,7 +1117,7 @@ export function PaymentsSection({
                             </p>
                           )}
                         </td>
-                        <td className="px-4 py-3.5 align-top font-mono font-bold text-white whitespace-nowrap">
+                        <td className="px-4 py-3.5 align-top font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
                           {formatMinorCurrency(r.amount, r.currency)}{" "}
                           <span className="text-[10px] font-normal text-slate-500">
                             {r.currency}
@@ -1133,16 +1133,16 @@ export function PaymentsSection({
                           </span>
                         </td>
                         <td className="px-4 py-3.5 align-top max-w-xs">
-                          <p className="text-slate-300">
-                            {r.reason || <span className="text-slate-500">—</span>}
+                          <p className="text-slate-700 dark:text-slate-300">
+                            {r.reason || <span className="text-slate-400 dark:text-slate-500">—</span>}
                           </p>
                           {r.failureReason && (
-                            <p className="mt-1 text-[11px] text-red-300 font-medium">
+                            <p className="mt-1 text-[11px] text-red-700 dark:text-red-300 font-medium">
                               Failure: {r.failureReason}
                             </p>
                           )}
                         </td>
-                        <td className="px-4 py-3.5 align-top text-slate-400 text-[11px] whitespace-nowrap">
+                        <td className="px-4 py-3.5 align-top text-slate-600 dark:text-slate-400 text-[11px] whitespace-nowrap">
                           {r.createdAt
                             ? new Date(r.createdAt).toLocaleString([], {
                                 month: "short",
@@ -1160,11 +1160,11 @@ export function PaymentsSection({
             </div>
 
             {(refundTotalPages > 1 || refundPage > 0) && (
-              <div className="flex items-center justify-between gap-3 px-4 py-3 border-t border-slate-800 text-xs text-slate-400">
+              <div className="flex items-center justify-between gap-3 px-4 py-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
                 <span>
-                  Page <strong className="text-slate-200">{refundPage + 1}</strong>{" "}
+                  Page <strong className="text-slate-900 dark:text-slate-200">{refundPage + 1}</strong>{" "}
                   of{" "}
-                  <strong className="text-slate-200">
+                  <strong className="text-slate-900 dark:text-slate-200">
                     {Math.max(1, refundTotalPages)}
                   </strong>{" "}
                   · {refundTotalElements} total
@@ -1174,7 +1174,7 @@ export function PaymentsSection({
                     type="button"
                     disabled={refundLoading || refundPage <= 0}
                     onClick={() => handleRefundPageChange(refundPage - 1)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 font-semibold border border-slate-700"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-semibold border border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 transition-colors"
                   >
                     <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Previous</span>
@@ -1183,7 +1183,7 @@ export function PaymentsSection({
                     type="button"
                     disabled={refundLoading || refundPage >= refundTotalPages - 1}
                     onClick={() => handleRefundPageChange(refundPage + 1)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 font-semibold border border-slate-700"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-semibold border border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 transition-colors"
                   >
                     <span>Next</span>
                     <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />

@@ -172,10 +172,10 @@ export function ProductOptionGroupsSection({
   }
 
   return (
-    <div className="space-y-3 pt-2 border-t border-slate-800/80">
+    <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800/80">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
+          <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">
             Preparation Options
           </label>
           <p className="text-[11px] text-slate-500 mt-0.5">
@@ -185,7 +185,7 @@ export function ProductOptionGroupsSection({
         <button
           type="button"
           onClick={handleAddNewGroup}
-          className="inline-flex items-center gap-1 text-xs text-amber-400 hover:text-amber-300 font-bold transition-colors shrink-0"
+          className="inline-flex items-center gap-1 text-xs text-amber-700 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 font-bold transition-colors shrink-0"
         >
           <Plus className="w-3.5 h-3.5" aria-hidden="true" />
           <span>New option group</span>
@@ -193,7 +193,7 @@ export function ProductOptionGroupsSection({
       </div>
 
       {visibleGroups.length === 0 ? (
-        <p className="text-xs text-slate-600 italic">
+        <p className="text-xs text-slate-500 italic">
           No preparation option groups yet. Click &ldquo;+ New option group&rdquo; to add choices like Egg Style or Bread Prep.
         </p>
       ) : (
@@ -228,8 +228,8 @@ export function ProductOptionGroupsSection({
                 key={group.id}
                 className={`rounded-xl border transition-colors ${
                   isTicked
-                    ? "border-amber-500/40 bg-slate-950/70"
-                    : "border-slate-800 bg-slate-950/40"
+                    ? "border-amber-300 bg-amber-50/40 dark:border-amber-500/40 dark:bg-slate-950/70"
+                    : "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950/40"
                 }`}
               >
                 {/* Header row: checkbox + group title + status pills */}
@@ -239,30 +239,30 @@ export function ProductOptionGroupsSection({
                     type="checkbox"
                     checked={isTicked}
                     onChange={() => toggleGroupSelection(group.id)}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-600 bg-slate-900 accent-amber-500 cursor-pointer shrink-0"
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 accent-amber-500 cursor-pointer shrink-0"
                   />
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <label
                         htmlFor={checkboxId}
-                        className="text-sm font-bold text-slate-100 cursor-pointer truncate"
+                        className="text-sm font-bold text-slate-900 dark:text-slate-100 cursor-pointer truncate"
                       >
                         {group.name.trim() || "Untitled option group"}
                       </label>
 
                       <div className="flex items-center gap-1.5 shrink-0">
                         {group.archived && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500/15 text-red-300 border border-red-500/30">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/30">
                             Archived
                           </span>
                         )}
                         {isNewDraftGroup && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30">
                             New
                           </span>
                         )}
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">
                           {group.required ? "Required" : "Optional"} · {activeOptionCount} active
                         </span>
                         {isNewDraftGroup && (
@@ -271,7 +271,7 @@ export function ProductOptionGroupsSection({
                             onClick={() => handleDiscardDraftGroup(group.id)}
                             title="Discard unsaved option group"
                             aria-label={`Discard draft group ${group.name || "Untitled"}`}
-                            className="w-6 h-6 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 flex items-center justify-center border border-red-500/25 transition-colors"
+                            className="w-6 h-6 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 dark:bg-red-500/10 dark:hover:bg-red-500/20 dark:text-red-400 dark:border-red-500/25 flex items-center justify-center transition-colors"
                           >
                             <X className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
@@ -280,13 +280,13 @@ export function ProductOptionGroupsSection({
                     </div>
 
                     {/* Shared usage note */}
-                    <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
                       {isNewDraftGroup ? (
                         "New group — will be created and linked to this product on save."
                       ) : usedByNames.length > 0 ? (
                         <>
                           Used by:{" "}
-                          <span className="text-slate-300 font-medium">
+                          <span className="text-slate-800 dark:text-slate-300 font-medium">
                             {usedByNames.join(", ")}
                           </span>
                           . Changes apply to all of them.
@@ -300,8 +300,8 @@ export function ProductOptionGroupsSection({
 
                 {/* Archived linked notice when ticked */}
                 {isTicked && group.archived && (
-                  <div className="px-3 pb-3 pt-1 border-t border-slate-800/80">
-                    <p className="text-[11px] text-amber-300/90">
+                  <div className="px-3 pb-3 pt-1 border-t border-slate-200 dark:border-slate-800/80">
+                    <p className="text-[11px] text-amber-800 dark:text-amber-300/90">
                       This option group is archived on the backend. Untick it above to detach it from this product.
                     </p>
                   </div>
@@ -309,12 +309,12 @@ export function ProductOptionGroupsSection({
 
                 {/* Expanded editor when ticked & active */}
                 {isTicked && !group.archived && (
-                  <div className="px-3 pb-3.5 pt-3 border-t border-slate-800/80 space-y-3.5">
+                  <div className="px-3 pb-3.5 pt-3 border-t border-slate-200 dark:border-slate-800/80 space-y-3.5">
                     {/* Group Name */}
                     <div className="space-y-1">
                       <label
                         htmlFor={`group-name-${group.id}`}
-                        className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block"
+                        className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block"
                       >
                         Group Name *
                       </label>
@@ -330,14 +330,14 @@ export function ProductOptionGroupsSection({
                             name: e.target.value,
                           }))
                         }
-                        className="w-full text-xs bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-lg px-3 py-2 text-slate-100 outline-none"
+                        className="w-full text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-lg px-3 py-2 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none"
                       />
                     </div>
 
                     {/* Required toggle */}
-                    <div className="flex items-center justify-between rounded-lg bg-slate-900/70 border border-slate-800 px-3 py-2">
+                    <div className="flex items-center justify-between rounded-lg bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 px-3 py-2">
                       <div>
-                        <p className="text-xs font-semibold text-slate-200">
+                        <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                           Required selection
                         </p>
                         <p className="text-[11px] text-slate-500">
@@ -356,7 +356,9 @@ export function ProductOptionGroupsSection({
                           }))
                         }
                         className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${
-                          group.required ? "bg-emerald-500" : "bg-slate-700"
+                          group.required
+                            ? "bg-emerald-500"
+                            : "bg-slate-300 dark:bg-slate-700"
                         }`}
                       >
                         <span
@@ -370,7 +372,7 @@ export function ProductOptionGroupsSection({
                     {/* Options rows */}
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                        <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
                           Options (Default / Name)
                         </span>
                         <div className="flex items-center gap-3">
@@ -383,7 +385,7 @@ export function ProductOptionGroupsSection({
                                   defaultOptionId: null,
                                 }))
                               }
-                              className="text-[11px] font-semibold text-slate-400 hover:text-slate-200 underline underline-offset-2"
+                              className="text-[11px] font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 underline underline-offset-2"
                             >
                               Clear default
                             </button>
@@ -391,7 +393,7 @@ export function ProductOptionGroupsSection({
                           <button
                             type="button"
                             onClick={() => handleAddOption(group.id)}
-                            className="inline-flex items-center gap-1 text-[11px] text-amber-400 hover:text-amber-300 font-bold"
+                            className="inline-flex items-center gap-1 text-[11px] text-amber-700 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 font-bold"
                           >
                             <Plus className="w-3 h-3" aria-hidden="true" />
                             <span>Add option</span>
@@ -411,10 +413,10 @@ export function ProductOptionGroupsSection({
                               key={opt.id}
                               className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 ${
                                 opt.archived
-                                  ? "border-slate-800/70 bg-slate-950/30 opacity-70"
+                                  ? "border-slate-200 bg-slate-100/70 dark:border-slate-800/70 dark:bg-slate-950/30 opacity-70"
                                   : isDefault
-                                    ? "border-amber-500/40 bg-slate-900/80"
-                                    : "border-slate-800 bg-slate-950/80"
+                                    ? "border-amber-300 bg-amber-50/50 dark:border-amber-500/40 dark:bg-slate-900/80"
+                                    : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950/80"
                               }`}
                             >
                               {/* Default radio button (active options only) */}
@@ -438,7 +440,9 @@ export function ProductOptionGroupsSection({
                                   />
                                   <span
                                     className={`text-[10px] font-semibold uppercase tracking-wide ${
-                                      isDefault ? "text-amber-400" : "text-slate-500"
+                                      isDefault
+                                        ? "text-amber-700 dark:text-amber-400"
+                                        : "text-slate-500"
                                     }`}
                                   >
                                     Def
@@ -468,10 +472,10 @@ export function ProductOptionGroupsSection({
                                     ),
                                   }))
                                 }
-                                className={`flex-1 min-w-0 text-xs bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-md px-2.5 py-1.5 outline-none ${
+                                className={`flex-1 min-w-0 text-xs border focus:border-amber-500 rounded-md px-2.5 py-1.5 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none ${
                                   opt.archived
-                                    ? "text-slate-500 line-through cursor-not-allowed border-slate-800"
-                                    : "text-slate-100"
+                                    ? "bg-slate-100 dark:bg-slate-950 text-slate-500 line-through cursor-not-allowed border-slate-200 dark:border-slate-800"
+                                    : "bg-white dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                                 }`}
                               />
 
@@ -482,7 +486,7 @@ export function ProductOptionGroupsSection({
                                   onClick={() => handleRemoveDraftOption(group.id, opt.id)}
                                   title="Remove unsaved option"
                                   aria-label={`Remove unsaved option ${opt.name || ""}`}
-                                  className="px-2 py-1 text-[11px] font-semibold rounded-md bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/25 shrink-0 inline-flex items-center gap-1 transition-colors"
+                                  className="px-2 py-1 text-[11px] font-semibold rounded-md bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 dark:bg-red-500/10 dark:hover:bg-red-500/20 dark:text-red-400 dark:border-red-500/25 shrink-0 inline-flex items-center gap-1 transition-colors"
                                 >
                                   <X className="w-3 h-3" aria-hidden="true" />
                                   <span>Remove</span>
@@ -498,8 +502,8 @@ export function ProductOptionGroupsSection({
                                   }
                                   className={`px-2 py-1 text-[11px] font-semibold rounded-md border shrink-0 inline-flex items-center gap-1 transition-colors ${
                                     opt.archived
-                                      ? "bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
-                                      : "bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700"
+                                      ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30"
+                                      : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:border-slate-700"
                                   }`}
                                 >
                                   {opt.archived ? (
@@ -521,12 +525,12 @@ export function ProductOptionGroupsSection({
                       </div>
 
                       {activeOptionCount === 0 && (
-                        <p className="text-[11px] text-amber-400">
+                        <p className="text-[11px] text-amber-700 dark:text-amber-400">
                           Add or restore at least one active option for this group.
                         </p>
                       )}
                       {activeOptionCount > 0 && !hasValidRequiredDefault && (
-                        <p className="text-[11px] text-amber-400">
+                        <p className="text-[11px] text-amber-700 dark:text-amber-400">
                           Select an active default option (radio) before saving.
                         </p>
                       )}

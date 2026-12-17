@@ -463,7 +463,7 @@ export function KitchenDrawer({
     <>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm"
+        className="fixed inset-0 z-50 bg-slate-900/45 dark:bg-black/70 backdrop-blur-sm"
         aria-hidden="true"
         onClick={() => {
           if (!saving) onClose();
@@ -475,25 +475,25 @@ export function KitchenDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="kitchen-drawer-title"
-        className="fixed inset-y-0 right-0 z-50 w-full max-w-2xl bg-slate-900 border-l border-slate-800 shadow-2xl flex flex-col overflow-y-auto"
+        className="fixed inset-y-0 right-0 z-50 w-full max-w-2xl bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-y-auto"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 shrink-0 sticky top-0 bg-slate-900 z-10">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0 sticky top-0 bg-white dark:bg-slate-900 z-10">
           <div className="min-w-0">
             <h2
               id="kitchen-drawer-title"
-              className="font-black text-white text-lg"
+              className="font-black text-slate-900 dark:text-white text-lg"
             >
               {mode === "create" ? "Add New Kitchen" : "Edit Kitchen"}
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5 truncate">
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 truncate">
               {mode === "create" ? (
                 "Configure a new kitchen location and operating zone"
               ) : (
                 <>
                   Editing:{" "}
                   {kitchen?.code ? (
-                    <span className="font-mono text-amber-400 mr-1.5">
+                    <span className="font-mono text-amber-700 dark:text-amber-400 mr-1.5">
                       {kitchen.code}
                     </span>
                   ) : null}
@@ -507,7 +507,7 @@ export function KitchenDrawer({
             onClick={onClose}
             disabled={saving}
             aria-label="Close kitchen drawer"
-            className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-400 flex items-center justify-center transition-colors shrink-0"
+            className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-600 dark:text-slate-400 flex items-center justify-center transition-colors shrink-0"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -522,10 +522,10 @@ export function KitchenDrawer({
           {displayedError && (
             <div
               role="alert"
-              className="flex items-start gap-3 rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-xs text-red-300"
+              className="flex items-start gap-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 px-4 py-3 text-xs text-red-800 dark:text-red-300"
             >
               <AlertCircle
-                className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
+                className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5"
                 aria-hidden="true"
               />
               <span className="leading-relaxed">{displayedError}</span>
@@ -536,7 +536,7 @@ export function KitchenDrawer({
           <div className="space-y-1.5">
             <label
               htmlFor="kitchen-name"
-              className="text-xs font-semibold text-slate-400 uppercase tracking-wider block"
+              className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block"
             >
               Kitchen Name *
             </label>
@@ -547,14 +547,14 @@ export function KitchenDrawer({
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               placeholder="e.g., Meeshaai Kitchen - Abuja Wuse 2"
-              className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 outline-none transition-all"
+              className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none transition-all"
             />
           </div>
 
           {/* Geographic Coordinates */}
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">
                 Kitchen Location *
               </span>
               {mode === "edit" &&
@@ -564,7 +564,7 @@ export function KitchenDrawer({
                   <button
                     type="button"
                     onClick={handleRestoreSavedCoordinates}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-400 hover:text-amber-300 transition-colors"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 transition-colors"
                   >
                     <RotateCcw className="w-3 h-3" aria-hidden="true" />
                     <span>Restore saved coordinates</span>
@@ -585,7 +585,7 @@ export function KitchenDrawer({
                 className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold border transition-all ${
                   locationMode === "current"
                     ? "bg-amber-500 text-slate-950 border-amber-500 shadow-sm shadow-amber-500/20"
-                    : "bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-600 hover:text-white"
+                    : "bg-white text-slate-700 border-slate-300 hover:border-slate-400 hover:text-slate-900 hover:bg-slate-50 dark:bg-slate-950 dark:text-slate-300 dark:border-slate-700 dark:hover:border-slate-600 dark:hover:text-white dark:hover:bg-slate-950"
                 }`}
               >
                 <LocateFixed className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -599,7 +599,7 @@ export function KitchenDrawer({
                 className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold border transition-all ${
                   locationMode === "manual"
                     ? "bg-amber-500 text-slate-950 border-amber-500 shadow-sm shadow-amber-500/20"
-                    : "bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-600 hover:text-white"
+                    : "bg-white text-slate-700 border-slate-300 hover:border-slate-400 hover:text-slate-900 hover:bg-slate-50 dark:bg-slate-950 dark:text-slate-300 dark:border-slate-700 dark:hover:border-slate-600 dark:hover:text-white dark:hover:bg-slate-950"
                 }`}
               >
                 <PenLine className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -608,15 +608,15 @@ export function KitchenDrawer({
             </div>
 
             {locationMode === "current" ? (
-              <div className="rounded-xl bg-slate-950 border border-slate-700 p-4 space-y-3">
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 p-4 space-y-3">
                 {/* Status & Permission Feedback */}
                 {geoStatus === "requesting" ? (
                   <div
                     role="status"
-                    className="flex items-center gap-2.5 text-xs text-amber-300"
+                    className="flex items-center gap-2.5 text-xs text-amber-800 dark:text-amber-300"
                   >
                     <Loader2
-                      className="w-4 h-4 animate-spin shrink-0 text-amber-400"
+                      className="w-4 h-4 animate-spin shrink-0 text-amber-600 dark:text-amber-400"
                       aria-hidden="true"
                     />
                     <span>{geoMessage}</span>
@@ -626,11 +626,11 @@ export function KitchenDrawer({
                   geoStatus === "error" ? (
                   <div
                     role="alert"
-                    className="rounded-lg bg-red-500/10 border border-red-500/30 p-3 space-y-2.5 text-xs text-red-200"
+                    className="rounded-lg bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 p-3 space-y-2.5 text-xs text-red-800 dark:text-red-200"
                   >
                     <div className="flex items-start gap-2">
                       <AlertCircle
-                        className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
+                        className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5"
                         aria-hidden="true"
                       />
                       <span className="leading-relaxed">{geoMessage}</span>
@@ -639,7 +639,7 @@ export function KitchenDrawer({
                       <button
                         type="button"
                         onClick={requestCurrentLocation}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 font-bold text-red-100 transition-colors"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-800 dark:bg-red-500/20 dark:hover:bg-red-500/30 font-bold dark:text-red-100 transition-colors"
                       >
                         <RefreshCw className="w-3 h-3" aria-hidden="true" />
                         <span>Try Again</span>
@@ -647,7 +647,7 @@ export function KitchenDrawer({
                       <button
                         type="button"
                         onClick={() => handleSelectLocationMode("manual")}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 font-semibold text-slate-200 transition-colors"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-700 font-semibold dark:text-slate-200 transition-colors"
                       >
                         <PenLine className="w-3 h-3" aria-hidden="true" />
                         <span>Enter Manually</span>
@@ -657,11 +657,11 @@ export function KitchenDrawer({
                 ) : geoStatus === "captured" ? (
                   <div
                     role="status"
-                    className="flex items-center justify-between gap-2 text-xs text-emerald-300"
+                    className="flex items-center justify-between gap-2 text-xs text-emerald-800 dark:text-emerald-300"
                   >
                     <span className="inline-flex items-center gap-1.5 font-semibold">
                       <CheckCircle2
-                        className="w-4 h-4 text-emerald-400 shrink-0"
+                        className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
                         aria-hidden="true"
                       />
                       <span>
@@ -673,7 +673,7 @@ export function KitchenDrawer({
                     </span>
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
                     {geoMessage ||
                       (mode === "edit"
                         ? "Showing saved coordinates. Capture current location to update them with your device GPS."
@@ -683,19 +683,19 @@ export function KitchenDrawer({
 
                 {/* Captured / Active Coordinates Readout + Trigger */}
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-lg bg-slate-900 border border-slate-800 px-3 py-2">
+                  <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-2">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                       Latitude
                     </p>
-                    <p className="font-mono text-sm text-slate-100 mt-0.5">
+                    <p className="font-mono text-sm text-slate-900 dark:text-slate-100 mt-0.5">
                       {form.latitude || "—"}
                     </p>
                   </div>
-                  <div className="rounded-lg bg-slate-900 border border-slate-800 px-3 py-2">
+                  <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-2">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                       Longitude
                     </p>
-                    <p className="font-mono text-sm text-slate-100 mt-0.5">
+                    <p className="font-mono text-sm text-slate-900 dark:text-slate-100 mt-0.5">
                       {form.longitude || "—"}
                     </p>
                   </div>
@@ -706,12 +706,12 @@ export function KitchenDrawer({
                     type="button"
                     disabled={geoStatus === "requesting" || saving}
                     onClick={requestCurrentLocation}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 border border-slate-700 text-xs font-bold text-slate-100 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100 transition-colors"
                   >
                     {geoStatus === "requesting" ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                     ) : (
-                      <LocateFixed className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                      <LocateFixed className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
                     )}
                     <span>
                       {geoStatus === "captured"
@@ -727,7 +727,7 @@ export function KitchenDrawer({
                     <button
                       type="button"
                       onClick={() => handleSelectLocationMode("manual")}
-                      className="text-amber-400 hover:text-amber-300 font-semibold underline"
+                      className="text-amber-700 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 font-semibold underline"
                     >
                       Manual Input
                     </button>
@@ -740,7 +740,7 @@ export function KitchenDrawer({
                 <div className="space-y-1.5">
                   <label
                     htmlFor="kitchen-latitude"
-                    className="text-xs font-semibold text-slate-400 uppercase tracking-wider block"
+                    className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block"
                   >
                     Latitude *
                   </label>
@@ -754,13 +754,13 @@ export function KitchenDrawer({
                       setForm({ ...form, latitude: e.target.value })
                     }
                     placeholder="9.0765"
-                    className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 font-mono outline-none transition-all"
+                    className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 font-mono outline-none transition-all"
                   />
                 </div>
                 <div className="space-y-1.5">
                   <label
                     htmlFor="kitchen-longitude"
-                    className="text-xs font-semibold text-slate-400 uppercase tracking-wider block"
+                    className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block"
                   >
                     Longitude *
                   </label>
@@ -774,7 +774,7 @@ export function KitchenDrawer({
                       setForm({ ...form, longitude: e.target.value })
                     }
                     placeholder="7.3986"
-                    className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 font-mono outline-none transition-all"
+                    className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 font-mono outline-none transition-all"
                   />
                 </div>
               </div>
@@ -785,7 +785,7 @@ export function KitchenDrawer({
           <div className="space-y-1.5">
             <label
               htmlFor="kitchen-timezone"
-              className="text-xs font-semibold text-slate-400 uppercase tracking-wider block"
+              className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block"
             >
               Timezone (IANA) *
             </label>
@@ -794,7 +794,7 @@ export function KitchenDrawer({
               required
               value={form.timezone}
               onChange={(e) => setForm({ ...form, timezone: e.target.value })}
-              className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 outline-none transition-all"
+              className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-900 dark:text-slate-100 outline-none transition-all"
             >
               {timezoneOptions.map((tz) => (
                 <option key={tz} value={tz}>
@@ -809,7 +809,7 @@ export function KitchenDrawer({
             <div className="space-y-1.5">
               <label
                 htmlFor="kitchen-open-time"
-                className="text-xs font-semibold text-slate-400 uppercase tracking-wider block"
+                className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block"
               >
                 Opening Time (HH:MM:SS) *
               </label>
@@ -825,13 +825,13 @@ export function KitchenDrawer({
                     openTime: normalizeTimeValue(e.target.value),
                   })
                 }
-                className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 font-mono outline-none transition-all"
+                className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-900 dark:text-slate-100 font-mono outline-none transition-all"
               />
             </div>
             <div className="space-y-1.5">
               <label
                 htmlFor="kitchen-close-time"
-                className="text-xs font-semibold text-slate-400 uppercase tracking-wider block"
+                className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block"
               >
                 Closing Time (HH:MM:SS) *
               </label>
@@ -847,7 +847,7 @@ export function KitchenDrawer({
                     closeTime: normalizeTimeValue(e.target.value),
                   })
                 }
-                className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 font-mono outline-none transition-all"
+                className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-900 dark:text-slate-100 font-mono outline-none transition-all"
               />
             </div>
           </div>
@@ -856,7 +856,7 @@ export function KitchenDrawer({
           <div className="space-y-1.5">
             <label
               htmlFor="kitchen-radius"
-              className="text-xs font-semibold text-slate-400 uppercase tracking-wider block"
+              className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block"
             >
               Delivery Radius (km) *
             </label>
@@ -869,7 +869,7 @@ export function KitchenDrawer({
               value={form.radiusKm}
               onChange={(e) => setForm({ ...form, radiusKm: e.target.value })}
               placeholder="7.0"
-              className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 font-mono outline-none transition-all"
+              className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 font-mono outline-none transition-all"
             />
             <p className="text-[11px] text-slate-500">
               Coverage area around the kitchen location
@@ -881,7 +881,7 @@ export function KitchenDrawer({
             <div className="space-y-1.5">
               <label
                 htmlFor="kitchen-operator-name"
-                className="text-xs font-semibold text-slate-400 uppercase tracking-wider block"
+                className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block"
               >
                 Operator Name *
               </label>
@@ -894,14 +894,14 @@ export function KitchenDrawer({
                   setForm({ ...form, operatorName: e.target.value })
                 }
                 placeholder="e.g., Ibrahim Wuse Ops"
-                className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 outline-none transition-all"
+                className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none transition-all"
               />
             </div>
 
             <div className="space-y-1.5">
               <label
                 htmlFor="kitchen-operator-phone"
-                className="text-xs font-semibold text-slate-400 uppercase tracking-wider block"
+                className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block"
               >
                 Operator Phone (E.164) *
               </label>
@@ -914,7 +914,7 @@ export function KitchenDrawer({
                   setForm({ ...form, operatorPhone: e.target.value })
                 }
                 placeholder="+2348012345678"
-                className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 font-mono outline-none transition-all"
+                className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 font-mono outline-none transition-all"
               />
             </div>
           </div>
@@ -924,15 +924,15 @@ export function KitchenDrawer({
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="kitchen-alarm-webhook-url"
-                className="text-xs font-semibold text-slate-400 uppercase tracking-wider block"
+                className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block"
               >
                 Alarm Webhook URL{" "}
-                <span className="text-slate-600 normal-case font-normal">
+                <span className="text-slate-500 normal-case font-normal">
                   (optional secret)
                 </span>
               </label>
               {mode === "edit" && kitchen?.alarmWebhookConfigured && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30">
                   <ShieldCheck className="w-3 h-3" aria-hidden="true" />
                   Webhook Configured
                 </span>
@@ -953,7 +953,7 @@ export function KitchenDrawer({
                     ? "Leave blank to keep existing webhook URL"
                     : "https://hooks.example.com/kitchen-alarm"
                 }
-                className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl pl-4 pr-11 py-3 text-slate-100 font-mono outline-none transition-all"
+                className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl pl-4 pr-11 py-3 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 font-mono outline-none transition-all"
               />
               <button
                 type="button"
@@ -964,7 +964,7 @@ export function KitchenDrawer({
                     : "Show alarm webhook URL"
                 }
                 aria-pressed={showWebhookUrl}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-slate-800 transition-colors"
               >
                 {showWebhookUrl ? (
                   <EyeOff className="w-4 h-4" aria-hidden="true" />
@@ -982,7 +982,7 @@ export function KitchenDrawer({
 
           {/* Active & Paused Controls (explicitly separated) */}
           <div className="space-y-3 pt-1">
-            <div className="flex items-start gap-3 p-4 bg-slate-950 border border-slate-700 rounded-xl">
+            <div className="flex items-start gap-3 p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl">
               <input
                 type="checkbox"
                 id="kitchen-active"
@@ -990,16 +990,16 @@ export function KitchenDrawer({
                 onChange={(e) =>
                   setForm({ ...form, active: e.target.checked })
                 }
-                className="mt-0.5 w-5 h-5 rounded-lg border-2 border-slate-600 bg-slate-900 accent-emerald-500 cursor-pointer"
+                className="mt-0.5 w-5 h-5 rounded-lg border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 accent-emerald-500 cursor-pointer"
               />
               <div className="min-w-0">
                 <label
                   htmlFor="kitchen-active"
-                  className="text-sm font-semibold text-white cursor-pointer block"
+                  className="text-sm font-semibold text-slate-900 dark:text-white cursor-pointer block"
                 >
                   Kitchen is Active
                 </label>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-600 dark:text-slate-500 mt-0.5">
                   Controls routing eligibility. Inactive kitchens are completely
                   removed from delivery routing.
                 </p>
@@ -1007,10 +1007,10 @@ export function KitchenDrawer({
             </div>
 
             <div
-              className={`flex items-start gap-3 p-4 bg-slate-950 border rounded-xl transition-opacity ${
+              className={`flex items-start gap-3 p-4 bg-slate-50 dark:bg-slate-950 border rounded-xl transition-opacity ${
                 form.active
-                  ? "border-slate-700"
-                  : "border-slate-800 opacity-60"
+                  ? "border-slate-200 dark:border-slate-700"
+                  : "border-slate-200 dark:border-slate-800 opacity-60"
               }`}
             >
               <input
@@ -1021,20 +1021,20 @@ export function KitchenDrawer({
                 onChange={(e) =>
                   setForm({ ...form, paused: e.target.checked })
                 }
-                className="mt-0.5 w-5 h-5 rounded-lg border-2 border-slate-600 bg-slate-900 accent-amber-500 cursor-pointer disabled:cursor-not-allowed"
+                className="mt-0.5 w-5 h-5 rounded-lg border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 accent-amber-500 cursor-pointer disabled:cursor-not-allowed"
               />
               <div className="min-w-0">
                 <label
                   htmlFor="kitchen-paused"
                   className={`text-sm font-semibold block ${
                     form.active
-                      ? "text-white cursor-pointer"
-                      : "text-slate-400 cursor-not-allowed"
+                      ? "text-slate-900 dark:text-white cursor-pointer"
+                      : "text-slate-500 dark:text-slate-400 cursor-not-allowed"
                   }`}
                 >
                   Pause Order Intake
                 </label>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-600 dark:text-slate-500 mt-0.5">
                   {form.active
                     ? "Temporarily halt incoming orders while keeping this kitchen active."
                     : "Activate this kitchen first to change its intake pause state."}
@@ -1044,12 +1044,12 @@ export function KitchenDrawer({
           </div>
 
           {/* Action Buttons */}
-          <div className="flex gap-3 pt-4 mt-auto sticky bottom-0 bg-slate-900 border-t border-slate-800 -mx-6 px-6 pb-6">
+          <div className="flex gap-3 pt-4 mt-auto sticky bottom-0 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 -mx-6 px-6 pb-6">
             <button
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 font-bold text-sm rounded-xl border border-slate-700 transition-colors"
+              className="flex-1 py-3 bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 font-bold text-sm rounded-xl border border-slate-200 dark:border-slate-700 transition-colors"
             >
               Cancel
             </button>
