@@ -356,11 +356,11 @@ export function FeedbackSection({
       {/* Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-white flex items-center gap-2.5">
-            <MessageSquare className="w-5 h-5 text-amber-400" aria-hidden="true" />
+          <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2.5">
+            <MessageSquare className="w-5 h-5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
             <span>Customer Feedback</span>
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             {displayedTotalElements} total submission
             {displayedTotalElements !== 1 ? "s" : ""} · complaints, enquiries,
             suggestions, and compliments
@@ -372,9 +372,9 @@ export function FeedbackSection({
             type="button"
             onClick={() => onMarkAllSeen(newestDisplayedIso)}
             disabled={isBusy}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-semibold transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 hover:text-slate-900 dark:bg-slate-900 dark:hover:bg-slate-800 dark:border-slate-800 dark:text-slate-300 dark:hover:text-white text-xs font-semibold shadow-xs transition-colors disabled:opacity-50"
           >
-            <CheckCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+            <CheckCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             <span>Mark all seen</span>
           </button>
 
@@ -382,7 +382,7 @@ export function FeedbackSection({
             type="button"
             onClick={handleManualRefresh}
             disabled={isBusy}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-700 dark:text-slate-200 text-xs font-semibold shadow-xs transition-colors disabled:opacity-50"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${isBusy ? "animate-spin" : ""}`}
@@ -409,7 +409,7 @@ export function FeedbackSection({
               className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all ${
                 categoryFilter === cat.id
                   ? "bg-amber-500 text-slate-950 border-amber-500"
-                  : "bg-slate-900 text-slate-400 border-slate-800 hover:border-slate-600 hover:text-slate-200"
+                  : "bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900 dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800 dark:hover:border-slate-600 dark:hover:text-slate-200"
               }`}
             >
               {cat.label}
@@ -418,23 +418,23 @@ export function FeedbackSection({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 lg:ml-auto text-xs">
-          <label className="flex items-center gap-1.5 text-slate-400">
+          <label className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
             <span className="text-[11px] font-semibold">From</span>
             <input
               type="date"
               value={fromDate}
               onChange={(e) => handleFromDateChange(e.target.value)}
-              className="bg-slate-900 border border-slate-800 focus:border-amber-500 rounded-xl px-2.5 py-1.5 text-xs text-slate-100 outline-none"
+              className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 focus:border-amber-500 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 outline-none"
             />
           </label>
 
-          <label className="flex items-center gap-1.5 text-slate-400">
+          <label className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
             <span className="text-[11px] font-semibold">To</span>
             <input
               type="date"
               value={toDate}
               onChange={(e) => handleToDateChange(e.target.value)}
-              className="bg-slate-900 border border-slate-800 focus:border-amber-500 rounded-xl px-2.5 py-1.5 text-xs text-slate-100 outline-none"
+              className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 focus:border-amber-500 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 outline-none"
             />
           </label>
 
@@ -442,13 +442,13 @@ export function FeedbackSection({
             <button
               type="button"
               onClick={handleClearDates}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold transition-colors"
+              className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:border-slate-700 text-[11px] font-semibold transition-colors"
             >
               Clear dates
             </button>
           )}
 
-          <label className="flex items-center gap-1.5 text-slate-400">
+          <label className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
             <span className="sr-only">Sort feedback</span>
             <select
               value={sortBy}
@@ -456,7 +456,7 @@ export function FeedbackSection({
                 handleSortChange(e.target.value as FeedbackSortOption)
               }
               aria-label="Sort feedback"
-              className="bg-slate-900 border border-slate-800 focus:border-amber-500 rounded-xl px-3 py-1.5 text-xs text-slate-100 outline-none"
+              className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 focus:border-amber-500 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 outline-none"
             >
               <option value="createdAt,desc">Newest first</option>
               <option value="createdAt,asc">Oldest first</option>
@@ -471,16 +471,16 @@ export function FeedbackSection({
       {displayedError && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 rounded-xl bg-red-500/10 border border-red-500/35 px-4 py-3 text-xs text-red-200"
+          className="flex items-center justify-between gap-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/35 px-4 py-3 text-xs text-red-800 dark:text-red-200"
         >
           <div className="flex items-center gap-2.5">
-            <AlertCircle className="w-4 h-4 text-red-400 shrink-0" aria-hidden="true" />
+            <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" aria-hidden="true" />
             <span>{displayedError}</span>
           </div>
           <button
             type="button"
             onClick={handleManualRefresh}
-            className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 font-bold text-red-100 shrink-0"
+            className="px-3 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-800 dark:bg-red-500/20 dark:hover:bg-red-500/30 dark:text-red-100 font-bold shrink-0 transition-colors"
           >
             Retry
           </button>
@@ -488,10 +488,10 @@ export function FeedbackSection({
       )}
 
       {/* Feedback Table */}
-      <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-800">
+            <thead className="bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800">
               <tr className="text-[10px] uppercase tracking-wider text-slate-500">
                 <th className="px-4 py-3 font-semibold">Category</th>
                 <th className="px-4 py-3 font-semibold">Subject & Message</th>
@@ -501,12 +501,12 @@ export function FeedbackSection({
                 <th className="px-4 py-3 font-semibold">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60">
               {isBusy && displayedItems.length === 0 ? (
                 Array.from({ length: 4 }).map((_, idx) => (
                   <tr key={idx} className="animate-pulse">
                     <td colSpan={6} className="px-4 py-4">
-                      <div className="h-4 bg-slate-800 rounded w-full" />
+                      <div className="h-4 bg-slate-200 dark:bg-slate-800 rounded w-full" />
                     </td>
                   </tr>
                 ))
@@ -530,8 +530,8 @@ export function FeedbackSection({
                   return (
                     <tr
                       key={item.id}
-                      className={`transition-colors hover:bg-slate-800/40 ${
-                        isComplaint ? "bg-red-500/[0.03]" : ""
+                      className={`transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40 ${
+                        isComplaint ? "bg-red-50/50 dark:bg-red-500/[0.03]" : ""
                       }`}
                     >
                       <td className="px-4 py-3.5 align-top whitespace-nowrap">
@@ -555,33 +555,33 @@ export function FeedbackSection({
                           onClick={() => setSelectedItem(item)}
                           className="text-left group focus:outline-none focus:underline"
                         >
-                          <p className="font-bold text-white group-hover:text-amber-400 transition-colors line-clamp-1">
+                          <p className="font-bold text-slate-900 dark:text-white group-hover:text-amber-700 dark:group-hover:text-amber-400 transition-colors line-clamp-1">
                             {item.subject}
                           </p>
-                          <p className="text-[11px] text-slate-400 line-clamp-2 mt-0.5">
+                          <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2 mt-0.5">
                             {item.message}
                           </p>
                         </button>
                       </td>
 
                       <td className="px-4 py-3.5 align-top whitespace-nowrap">
-                        <p className="font-semibold text-slate-200">{item.name}</p>
-                        <p className="font-mono text-[11px] text-slate-400">
+                        <p className="font-semibold text-slate-800 dark:text-slate-200">{item.name}</p>
+                        <p className="font-mono text-[11px] text-slate-600 dark:text-slate-400">
                           {item.email}
                         </p>
                       </td>
 
                       <td className="px-4 py-3.5 align-top whitespace-nowrap font-mono text-[11px]">
                         {item.orderCode ? (
-                          <span className="text-amber-300 font-bold">
+                          <span className="text-amber-700 dark:text-amber-300 font-bold">
                             {item.orderCode}
                           </span>
                         ) : (
-                          <span className="text-slate-600">—</span>
+                          <span className="text-slate-400 dark:text-slate-600">—</span>
                         )}
                       </td>
 
-                      <td className="px-4 py-3.5 align-top whitespace-nowrap text-slate-400">
+                      <td className="px-4 py-3.5 align-top whitespace-nowrap text-slate-600 dark:text-slate-400">
                         {item.createdAt
                           ? new Date(item.createdAt).toLocaleString([], {
                               month: "short",
@@ -596,9 +596,9 @@ export function FeedbackSection({
                         <button
                           type="button"
                           onClick={() => setSelectedItem(item)}
-                          className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors"
+                          className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 transition-colors"
                         >
-                          <Eye className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                          <Eye className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
                           <span>View</span>
                         </button>
                       </td>
@@ -612,10 +612,10 @@ export function FeedbackSection({
 
         {/* Pagination Bar */}
         {(displayedTotalPages > 1 || page > 0) && (
-          <div className="flex items-center justify-between gap-3 px-4 py-3 border-t border-slate-800 text-xs text-slate-400">
+          <div className="flex items-center justify-between gap-3 px-4 py-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
             <span>
-              Page <strong className="text-slate-200">{page + 1}</strong> of{" "}
-              <strong className="text-slate-200">
+              Page <strong className="text-slate-900 dark:text-slate-200">{page + 1}</strong> of{" "}
+              <strong className="text-slate-900 dark:text-slate-200">
                 {Math.max(1, displayedTotalPages)}
               </strong>{" "}
               · {displayedTotalElements} total
@@ -625,7 +625,7 @@ export function FeedbackSection({
                 type="button"
                 disabled={isBusy || page <= 0}
                 onClick={() => handlePageChange(page - 1)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 font-semibold border border-slate-700 transition-colors"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-semibold border border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 transition-colors"
               >
                 <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Previous</span>
@@ -634,7 +634,7 @@ export function FeedbackSection({
                 type="button"
                 disabled={isBusy || page >= displayedTotalPages - 1}
                 onClick={() => handlePageChange(page + 1)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 font-semibold border border-slate-700 transition-colors"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-semibold border border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 transition-colors"
               >
                 <span>Next</span>
                 <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />

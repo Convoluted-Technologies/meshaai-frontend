@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import AddressSearch from "@/components/AddressSearch";
+import ManualAddressFallback from "@/components/ManualAddressFallback";
 import { useCart, SupportedCurrency } from "@/context/CartContext";
 import { formatPrepOptionsLabel } from "@/lib/prepOptions";
 import { ConfirmedLocation, isValidCoordinatePair } from "@/lib/googleMaps";
@@ -63,6 +64,12 @@ export default function ProfilePage() {
     setCurrency,
     confirmedLocation,
     locationVerified,
+    googleMapsUnavailable,
+    pendingGpsCoords,
+    locationStatus,
+    locationError,
+    requestLocation,
+    markGoogleMapsUnavailable,
   } = useCart();
 
   const [session, setSession] = useState<CustomerSession | null>(null);
@@ -105,11 +112,12 @@ export default function ProfilePage() {
   const [editCurrency, setEditCurrency] = useState<SupportedCurrency>("NGN");
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Add Address Modal (new saved addresses require a Google-confirmed location)
+  // Add Address Modal (new saved addresses require a confirmed location)
   const [showAddAddress, setShowAddAddress] = useState(false);
   const [newAddrLabel, setNewAddrLabel] = useState("Home");
   const [selectedNewAddress, setSelectedNewAddress] =
     useState<ConfirmedLocation | null>(null);
+  const [manualAddressDraft, setManualAddressDraft] = useState("");
   const [newAddrLandmark, setNewAddrLandmark] = useState("");
   const [addressFormError, setAddressFormError] = useState("");
   const [savingAddress, setSavingAddress] = useState(false);
@@ -410,6 +418,7 @@ export default function ProfilePage() {
       if (res.ok) {
         setShowAddAddress(false);
         setSelectedNewAddress(null);
+        setManualAddressDraft("");
         setNewAddrLandmark("");
         setAddressFormError("");
         fetchAddresses(session.token);
@@ -726,6 +735,7 @@ export default function ProfilePage() {
                   <button
                     onClick={() => {
                       setSelectedNewAddress(null);
+                      setManualAddressDraft("");
                       setNewAddrLandmark("");
                       setAddressFormError("");
                       setShowAddAddress(true);
@@ -1150,15 +1160,35 @@ export default function ProfilePage() {
                         <button
                           type="button"
                           onClick={() => {
+                            if (googleMapsUnavailable) {
+                              setManualAddressDraft(selectedNewAddress.address);
+                            }
                             setSelectedNewAddress(null);
                             setAddressFormError("");
                           }}
                           className="text-xs font-bold text-[#e31b23] hover:underline"
                         >
-                          Use a different address
+                          {googleMapsUnavailable
+                            ? "Edit address"
+                            : "Use a different address"}
                         </button>
                       </div>
                     </div>
+                  ) : googleMapsUnavailable ? (
+                    <ManualAddressFallback
+                      key={`profile-fallback-${manualAddressDraft}`}
+                      gpsCoords={pendingGpsCoords}
+                      initialValue={manualAddressDraft}
+                      isRequestingGps={locationStatus === "requesting"}
+                      gpsError={locationError}
+                      onRequestLocation={requestLocation}
+                      onConfirm={(loc) => {
+                        setManualAddressDraft(loc.address);
+                        setSelectedNewAddress(loc);
+                        setAddressFormError("");
+                      }}
+                      invalid={Boolean(addressFormError)}
+                    />
                   ) : (
                     <div className="space-y-2.5">
                       <AddressSearch
@@ -1166,6 +1196,9 @@ export default function ProfilePage() {
                         onSelect={(loc) => {
                           setSelectedNewAddress(loc);
                           setAddressFormError("");
+                        }}
+                        onGoogleUnavailable={(code) => {
+                          markGoogleMapsUnavailable(code);
                         }}
                         invalid={Boolean(addressFormError)}
                         helperText="Search for your street, estate, or area and select a suggestion."

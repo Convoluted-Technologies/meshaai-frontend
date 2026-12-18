@@ -46,6 +46,10 @@ import {
   AdminRefundModal,
   type AdminRefundModalTarget,
 } from "@/components/admin/AdminRefundModal";
+import {
+  PortalThemeProvider,
+  PortalThemeToggle,
+} from "@/components/admin/PortalThemeProvider";
 
 const FEEDBACK_LAST_SEEN_KEY = "Meeshaai_admin_feedback_last_seen_at";
 const FEEDBACK_EPOCH_ISO = "1970-01-01T00:00:00.000Z";
@@ -150,21 +154,25 @@ function StatCard({
   accent?: "amber" | "emerald" | "blue" | "violet";
 }) {
   const colors = {
-    amber: "bg-amber-500/10 border-amber-500/20 text-amber-400",
-    emerald: "bg-emerald-500/10 border-emerald-500/20 text-emerald-400",
-    blue: "bg-blue-500/10 border-blue-500/20 text-blue-400",
-    violet: "bg-violet-500/10 border-violet-500/20 text-violet-400",
+    amber:
+      "bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-500/10 dark:border-amber-500/20 dark:text-amber-400",
+    emerald:
+      "bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-500/10 dark:border-emerald-500/20 dark:text-emerald-400",
+    blue:
+      "bg-blue-50 border-blue-200 text-blue-700 dark:bg-blue-500/10 dark:border-blue-500/20 dark:text-blue-400",
+    violet:
+      "bg-violet-50 border-violet-200 text-violet-700 dark:bg-violet-500/10 dark:border-violet-500/20 dark:text-violet-400",
   };
   return (
-    <div className="rounded-2xl bg-slate-900 border border-slate-800 p-5 flex items-start gap-4">
+    <div className="rounded-2xl bg-white border border-slate-200 shadow-xs dark:bg-slate-900 dark:border-slate-800 dark:shadow-none p-5 flex items-start gap-4">
       <div
         className={`w-11 h-11 rounded-xl flex items-center justify-center text-xl shrink-0 border ${colors[accent]}`}
       >
         {icon}
       </div>
       <div className="min-w-0">
-        <p className="text-xs text-slate-500 font-medium">{label}</p>
-        <p className="text-xl font-black text-white mt-0.5 truncate">{value}</p>
+        <p className="text-xs text-slate-600 dark:text-slate-400 font-medium">{label}</p>
+        <p className="text-xl font-black text-slate-900 dark:text-white mt-0.5 truncate">{value}</p>
         {sub && <p className="text-[11px] text-slate-500 mt-0.5">{sub}</p>}
       </div>
     </div>
@@ -1064,31 +1072,72 @@ function AdminPageContent() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-950">
-      {/* ── Top Nav ──────────────────────────────────────────────────────── */}
-      <header className="sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-slate-800">
-        <div className="max-w-screen-xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          {/* Brand */}
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="w-9 h-9 rounded-xl bg-amber-500 flex items-center justify-center text-lg font-black shrink-0 shadow-md shadow-amber-500/30">
-              ⚡
+    <PortalThemeProvider storageKey="meeshaai_admin_theme">
+      <div className="min-h-screen bg-slate-100/90 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+        {/* ── Top Nav ──────────────────────────────────────────────────────── */}
+        <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 dark:bg-slate-950/95 dark:border-slate-800">
+          <div className="max-w-screen-xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+            {/* Brand */}
+            <div className="flex items-center gap-3 shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-amber-500 flex items-center justify-center text-lg font-black shrink-0 shadow-md shadow-amber-500/30">
+                ⚡
+              </div>
+              <div className="hidden sm:block">
+                <p className="text-sm font-black text-slate-900 dark:text-white leading-none">Meeshaai</p>
+                <p className="text-[10px] text-slate-500 leading-none mt-0.5">Admin Console</p>
+              </div>
             </div>
-            <div className="hidden sm:block">
-              <p className="text-sm font-black text-white leading-none">Meeshaai</p>
-              <p className="text-[10px] text-slate-500 leading-none mt-0.5">Admin Console</p>
+
+            {/* Tabs (desktop) */}
+            <nav className="hidden md:flex items-center gap-1">
+              {TABS.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => handleSelectTab(t.id)}
+                  className={`relative px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                    activeTab === t.id
+                      ? "bg-amber-500 text-slate-950 shadow-md shadow-amber-500/25"
+                      : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  <span>{t.icon}</span>
+                  <span>{t.label}</span>
+                  {t.badge ? (
+                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center">
+                      {t.badge}
+                    </span>
+                  ) : null}
+                </button>
+              ))}
+            </nav>
+
+            {/* Right controls */}
+            <div className="flex items-center gap-2 shrink-0">
+              <PortalThemeToggle />
+              <span className="hidden sm:inline text-xs bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-400 px-2.5 py-1 rounded-lg border dark:border-slate-700 font-mono">
+                {adminUser?.role || "ADMIN"}
+              </span>
+              <button
+                type="button"
+                disabled={signingOut}
+                onClick={() => void handleSignOut()}
+                className="px-3.5 py-2 bg-white hover:bg-slate-50 border-slate-200 text-slate-700 shadow-2xs dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:border-slate-700 dark:shadow-none disabled:opacity-50 text-xs font-semibold rounded-xl border transition-colors"
+              >
+                {signingOut ? "Signing Out…" : "Sign Out"}
+              </button>
             </div>
           </div>
 
-          {/* Tabs (desktop) */}
-          <nav className="hidden md:flex items-center gap-1">
+          {/* Tabs (mobile) */}
+          <div className="md:hidden flex items-center gap-1 px-4 pb-3 overflow-x-auto">
             {TABS.map((t) => (
               <button
                 key={t.id}
                 onClick={() => handleSelectTab(t.id)}
-                className={`relative px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                className={`relative px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1 shrink-0 border ${
                   activeTab === t.id
-                    ? "bg-amber-500 text-slate-950 shadow-md shadow-amber-500/25"
-                    : "text-slate-400 hover:text-slate-100 hover:bg-slate-800"
+                    ? "bg-amber-500 text-slate-950 border-amber-500"
+                    : "text-slate-600 bg-slate-100 hover:bg-slate-200 border-slate-200 dark:border-transparent dark:text-slate-400 dark:bg-slate-900 dark:hover:bg-slate-800"
                 }`}
               >
                 <span>{t.icon}</span>
@@ -1100,101 +1149,91 @@ function AdminPageContent() {
                 ) : null}
               </button>
             ))}
-          </nav>
-
-          {/* Right controls */}
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="hidden sm:inline text-xs bg-slate-800 text-slate-400 px-2.5 py-1 rounded-lg border border-slate-700 font-mono">
-              {adminUser?.role || "ADMIN"}
-            </span>
-            <button
-              type="button"
-              disabled={signingOut}
-              onClick={() => void handleSignOut()}
-              className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-300 text-xs font-semibold rounded-xl border border-slate-700 transition-colors"
-            >
-              {signingOut ? "Signing Out…" : "Sign Out"}
-            </button>
           </div>
-        </div>
+        </header>
 
-        {/* Tabs (mobile) */}
-        <div className="md:hidden flex items-center gap-1 px-4 pb-3 overflow-x-auto">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => handleSelectTab(t.id)}
-              className={`relative px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1 shrink-0 ${
-                activeTab === t.id
-                  ? "bg-amber-500 text-slate-950"
-                  : "text-slate-400 bg-slate-900 hover:bg-slate-800"
-              }`}
-            >
-              <span>{t.icon}</span>
-              <span>{t.label}</span>
-              {t.badge ? (
-                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center">
-                  {t.badge}
-                </span>
-              ) : null}
-            </button>
-          ))}
-        </div>
-      </header>
+        {/* ── Page Content ─────────────────────────────────────────────────── */}
+        <main className="max-w-screen-xl mx-auto px-4 sm:px-6 py-8 pb-16">
+          {/* Dismissible Customer Feedback Arrival Banner */}
+          {activeTab !== "feedback" &&
+            unreadFeedbackCount > 0 &&
+            !feedbackBannerDismissed && (
+              <div
+                role="status"
+                aria-live="polite"
+                className={`mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-xs ${
+                  unreadComplaintsCount > 0
+                    ? "bg-red-50 border-red-200 text-red-900 dark:bg-red-500/10 dark:border-red-500/35 dark:text-red-100"
+                    : "bg-amber-50 border-amber-200 text-amber-950 dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-100"
+                }`}
+              >
+                <div className="space-y-0.5">
+                  <p className="font-black text-sm text-slate-900 dark:text-white">
+                    {feedbackBadge ?? unreadFeedbackCount} unseen customer feedback submission
+                    {unreadFeedbackCount !== 1 || typeof feedbackBadge === "string"
+                      ? "s"
+                      : ""}
+                    {unreadComplaintsCount > 0
+                      ? ` (${unreadComplaintsCount}${typeof feedbackBadge === "string" && unreadComplaintsCount >= feedbackItems.length ? "+" : ""} complaint${unreadComplaintsCount !== 1 ? "s" : ""})`
+                      : ""}
+                  </p>
+                  <p className="text-xs text-slate-700 dark:text-inherit dark:opacity-85">
+                    {unreadComplaintsCount > 0
+                      ? "Urgent customer complaints are waiting for review in the Feedback inbox."
+                      : "New customer enquiries, suggestions, or compliments have arrived."}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab("feedback")}
+                    className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition-colors"
+                  >
+                    View Feedback
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      markFeedbackSeen(getNewestFeedbackIso(feedbackItems))
+                    }
+                    className="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 dark:bg-slate-900/80 dark:hover:bg-slate-800 dark:border-slate-700 dark:text-slate-200 font-bold text-xs transition-colors"
+                  >
+                    Mark all seen
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFeedbackBannerDismissed(true)}
+                    aria-label="Dismiss feedback notification"
+                    className="px-2 py-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+            )}
 
-      {/* ── Page Content ─────────────────────────────────────────────────── */}
-      <main className="max-w-screen-xl mx-auto px-4 sm:px-6 py-8 pb-16">
-        {/* Dismissible Customer Feedback Arrival Banner */}
-        {activeTab !== "feedback" &&
-          unreadFeedbackCount > 0 &&
-          !feedbackBannerDismissed && (
+          {refundNotice && (
             <div
               role="status"
               aria-live="polite"
-              className={`mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-xs ${
-                unreadComplaintsCount > 0
-                  ? "bg-red-500/10 border-red-500/35 text-red-100"
-                  : "bg-amber-500/10 border-amber-500/30 text-amber-100"
-              }`}
+              className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900 dark:border-emerald-500/35 dark:bg-emerald-500/10 dark:text-emerald-100"
             >
-              <div className="space-y-0.5">
-                <p className="font-black text-sm text-white">
-                  {feedbackBadge ?? unreadFeedbackCount} unseen customer feedback submission
-                  {unreadFeedbackCount !== 1 || typeof feedbackBadge === "string"
-                    ? "s"
-                    : ""}
-                  {unreadComplaintsCount > 0
-                    ? ` (${unreadComplaintsCount}${typeof feedbackBadge === "string" && unreadComplaintsCount >= feedbackItems.length ? "+" : ""} complaint${unreadComplaintsCount !== 1 ? "s" : ""})`
-                    : ""}
-                </p>
-                <p className="text-xs opacity-85">
-                  {unreadComplaintsCount > 0
-                    ? "Urgent customer complaints are waiting for review in the Feedback inbox."
-                    : "New customer enquiries, suggestions, or compliments have arrived."}
-                </p>
-              </div>
+              <span className="font-semibold">{refundNotice}</span>
               <div className="flex items-center gap-2 shrink-0">
+                {activeTab !== "payments" && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab("payments")}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300 dark:border-transparent dark:bg-emerald-500/20 dark:hover:bg-emerald-500/30 font-bold dark:text-emerald-100"
+                  >
+                    Open Payments
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => handleSelectTab("feedback")}
-                  className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition-colors"
-                >
-                  View Feedback
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    markFeedbackSeen(getNewestFeedbackIso(feedbackItems))
-                  }
-                  className="px-3 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold text-xs transition-colors"
-                >
-                  Mark all seen
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFeedbackBannerDismissed(true)}
-                  aria-label="Dismiss feedback notification"
-                  className="px-2 py-1.5 rounded-lg text-slate-300 hover:text-white transition-colors"
+                  onClick={() => setRefundNotice(null)}
+                  aria-label="Dismiss refund notice"
+                  className="px-2 py-1 rounded-lg text-emerald-700 hover:text-emerald-950 dark:text-emerald-300 dark:hover:text-white"
                 >
                   ✕
                 </button>
@@ -1202,133 +1241,104 @@ function AdminPageContent() {
             </div>
           )}
 
-        {refundNotice && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-100"
-          >
-            <span className="font-semibold">{refundNotice}</span>
-            <div className="flex items-center gap-2 shrink-0">
-              {activeTab !== "payments" && (
-                <button
-                  type="button"
-                  onClick={() => handleSelectTab("payments")}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 font-bold text-emerald-100"
-                >
-                  Open Payments
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setRefundNotice(null)}
-                aria-label="Dismiss refund notice"
-                className="px-2 py-1 rounded-lg text-emerald-300 hover:text-white"
-              >
-                ✕
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* ══════════════════════════════════════════════════════════════════
-            TAB: DASHBOARD
-        ══════════════════════════════════════════════════════════════════ */}
-        {activeTab === "dashboard" && (
-          <div className="space-y-8">
-            <div>
-              <h1 className="text-2xl font-black text-white">Dashboard</h1>
-              <p className="text-sm text-slate-400 mt-1">Live overview of your store</p>
-            </div>
-
-            {/* Stat grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-              <StatCard
-                icon="💰"
-                label="Total Revenue"
-                value={metrics ? formatNGN(metrics.totalRevenueKobo) : "—"}
-                sub="All time"
-                accent="amber"
-              />
-              <StatCard
-                icon="📈"
-                label="Today's Revenue"
-                value={metrics ? formatNGN(metrics.todayRevenueKobo) : "—"}
-                sub="Since midnight"
-                accent="emerald"
-              />
-              <StatCard
-                icon="📦"
-                label="Total Orders"
-                value={metrics ? String(metrics.totalOrdersCount) : String(orders.length)}
-                sub={`${orders.filter((o) => o.status === "PENDING_PAYMENT" || o.status === "PAID").length} pending`}
-                accent="blue"
-              />
-              <StatCard
-                icon="✅"
-                label="Delivered"
-                value={metrics ? String(metrics.countsByStatus?.DELIVERED ?? "—") : String(orders.filter((o) => o.status === "DELIVERED").length)}
-                sub="Successfully fulfilled"
-                accent="violet"
-              />
-            </div>
-
-            {/* Recent orders preview */}
-            <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
-              <div className="p-5 border-b border-slate-800 flex items-center justify-between">
-                <h2 className="font-bold text-white text-sm">Recent Orders</h2>
-                <button
-                  onClick={() => handleSelectTab("orders")}
-                  className="text-xs text-amber-400 hover:text-amber-300 font-semibold transition-colors"
-                >
-                  View all →
-                </button>
+          {/* ══════════════════════════════════════════════════════════════════
+              TAB: DASHBOARD
+          ══════════════════════════════════════════════════════════════════ */}
+          {activeTab === "dashboard" && (
+            <div className="space-y-8">
+              <div>
+                <h1 className="text-2xl font-black text-slate-900 dark:text-white">Dashboard</h1>
+                <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">Live overview of your store</p>
               </div>
-              <div className="divide-y divide-slate-800">
-                {orders.slice(0, 6).map((o) => (
-                  <div
-                    key={o.id}
-                    className="flex items-center justify-between px-5 py-3 hover:bg-slate-800/40 transition-colors"
+
+              {/* Stat grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                <StatCard
+                  icon="💰"
+                  label="Total Revenue"
+                  value={metrics ? formatNGN(metrics.totalRevenueKobo) : "—"}
+                  sub="All time"
+                  accent="amber"
+                />
+                <StatCard
+                  icon="📈"
+                  label="Today's Revenue"
+                  value={metrics ? formatNGN(metrics.todayRevenueKobo) : "—"}
+                  sub="Since midnight"
+                  accent="emerald"
+                />
+                <StatCard
+                  icon="📦"
+                  label="Total Orders"
+                  value={metrics ? String(metrics.totalOrdersCount) : String(orders.length)}
+                  sub={`${orders.filter((o) => o.status === "PENDING_PAYMENT" || o.status === "PAID").length} pending`}
+                  accent="blue"
+                />
+                <StatCard
+                  icon="✅"
+                  label="Delivered"
+                  value={metrics ? String(metrics.countsByStatus?.DELIVERED ?? "—") : String(orders.filter((o) => o.status === "DELIVERED").length)}
+                  sub="Successfully fulfilled"
+                  accent="violet"
+                />
+              </div>
+
+              {/* Recent orders preview */}
+              <div className="rounded-2xl bg-white border border-slate-200 shadow-xs dark:bg-slate-900 dark:border-slate-800 dark:shadow-none overflow-hidden">
+                <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                  <h2 className="font-bold text-slate-900 dark:text-white text-sm">Recent Orders</h2>
+                  <button
+                    onClick={() => handleSelectTab("orders")}
+                    className="text-xs text-amber-700 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 font-semibold transition-colors"
                   >
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono font-bold text-amber-400 text-sm">#{o.code}</span>
-                      <span className="text-xs text-slate-400 hidden sm:inline">{o.phone}</span>
+                    View all →
+                  </button>
+                </div>
+                <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                  {orders.slice(0, 6).map((o) => (
+                    <div
+                      key={o.id}
+                      className="flex items-center justify-between px-5 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="font-mono font-bold text-amber-700 dark:text-amber-400 text-sm">#{o.code}</span>
+                        <span className="text-xs text-slate-600 dark:text-slate-400 hidden sm:inline">{o.phone}</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-bold text-slate-900 dark:text-white text-sm">{formatNGN(o.totalKobo)}</span>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusBadge(o.status)}`}>
+                          {o.status}
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-bold text-white text-sm">{formatNGN(o.totalKobo)}</span>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusBadge(o.status)}`}>
-                        {o.status}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-                {orders.length === 0 && (
-                  <p className="text-slate-500 text-sm text-center py-8 italic">No orders yet.</p>
-                )}
+                  ))}
+                  {orders.length === 0 && (
+                    <p className="text-slate-500 text-sm text-center py-8 italic">No orders yet.</p>
+                  )}
+                </div>
               </div>
-            </div>
 
-            {/* Product quick stats */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="rounded-2xl bg-slate-900 border border-slate-800 p-5 text-center">
-                <p className="text-3xl font-black text-white">{presets.length}</p>
-                <p className="text-xs text-slate-400 mt-1">Total Products</p>
-              </div>
-              <div className="rounded-2xl bg-slate-900 border border-slate-800 p-5 text-center">
-                <p className="text-3xl font-black text-emerald-400">
-                  {presets.filter((p) => p.isAvailable).length}
-                </p>
-                <p className="text-xs text-slate-400 mt-1">Available Now</p>
-              </div>
-              <div className="rounded-2xl bg-slate-900 border border-slate-800 p-5 text-center">
-                <p className="text-3xl font-black text-red-400">
-                  {presets.filter((p) => !p.isAvailable).length}
-                </p>
-                <p className="text-xs text-slate-400 mt-1">Sold Out</p>
+              {/* Product quick stats */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="rounded-2xl bg-white border border-slate-200 shadow-xs dark:bg-slate-900 dark:border-slate-800 dark:shadow-none p-5 text-center">
+                  <p className="text-3xl font-black text-slate-900 dark:text-white">{presets.length}</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Total Products</p>
+                </div>
+                <div className="rounded-2xl bg-white border border-slate-200 shadow-xs dark:bg-slate-900 dark:border-slate-800 dark:shadow-none p-5 text-center">
+                  <p className="text-3xl font-black text-emerald-700 dark:text-emerald-400">
+                    {presets.filter((p) => p.isAvailable).length}
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Available Now</p>
+                </div>
+                <div className="rounded-2xl bg-white border border-slate-200 shadow-xs dark:bg-slate-900 dark:border-slate-800 dark:shadow-none p-5 text-center">
+                  <p className="text-3xl font-black text-red-700 dark:text-red-400">
+                    {presets.filter((p) => !p.isAvailable).length}
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Sold Out</p>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
         {/* ══════════════════════════════════════════════════════════════════
             TAB: ORDERS
@@ -1337,14 +1347,14 @@ function AdminPageContent() {
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h1 className="text-2xl font-black text-white">Live Orders</h1>
-                <p className="text-sm text-slate-400 mt-1">
+                <h1 className="text-2xl font-black text-slate-900 dark:text-white">Live Orders</h1>
+                <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
                   {orders.length} total · real-time SSE sync
                 </p>
               </div>
               <button
                 onClick={fetchOrders}
-                className="self-start sm:self-auto px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700 transition-colors"
+                className="self-start sm:self-auto px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border-slate-200 shadow-2xs dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 dark:shadow-none text-xs font-semibold rounded-xl border transition-colors"
               >
                 ↺ Refresh
               </button>
@@ -1360,7 +1370,7 @@ function AdminPageContent() {
                     className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all border ${
                       statusFilter === st
                         ? "bg-amber-500 text-slate-950 border-amber-500"
-                        : "bg-slate-900 text-slate-400 border-slate-800 hover:border-slate-600 hover:text-slate-200"
+                        : "bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800 dark:hover:border-slate-600 dark:hover:text-slate-200 dark:hover:bg-slate-900"
                     }`}
                   >
                     {st === "ALL" ? "All" : st.replace(/_/g, " ")}
@@ -1372,17 +1382,17 @@ function AdminPageContent() {
                 placeholder="Search order, phone, address…"
                 value={orderSearch}
                 onChange={(e) => setOrderSearch(e.target.value)}
-                className="sm:ml-auto w-full sm:w-60 text-xs bg-slate-900 border border-slate-800 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-3.5 py-2.5 text-slate-100 outline-none transition-all"
+                className="sm:ml-auto w-full sm:w-60 text-xs bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-3.5 py-2.5 outline-none transition-all"
               />
             </div>
 
             {/* Split layout */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               {/* Orders list */}
-              <div className="lg:col-span-7 rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
+              <div className="lg:col-span-7 rounded-2xl bg-white border border-slate-200 shadow-xs dark:bg-slate-900 dark:border-slate-800 dark:shadow-none overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-800">
+                    <thead className="bg-slate-50 border-b border-slate-200 dark:bg-slate-950/60 dark:border-slate-800">
                       <tr className="text-[10px] uppercase tracking-wider text-slate-500">
                         <th className="px-4 py-3 font-semibold">Order</th>
                         <th className="px-4 py-3 font-semibold">Phone</th>
@@ -1391,7 +1401,7 @@ function AdminPageContent() {
                         <th className="px-4 py-3 font-semibold">Rider</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800/60">
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60">
                       {filteredOrders.length === 0 ? (
                         <tr>
                           <td colSpan={5} className="px-4 py-10 text-center text-slate-500 italic">
@@ -1403,13 +1413,13 @@ function AdminPageContent() {
                           <tr
                             key={o.id}
                             onClick={() => setSelectedOrder(o)}
-                            className={`cursor-pointer transition-colors hover:bg-slate-800/50 ${
-                              selectedOrder?.id === o.id ? "bg-amber-500/8 border-l-2 border-l-amber-500" : ""
+                            className={`cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50 ${
+                              selectedOrder?.id === o.id ? "bg-amber-50/80 dark:bg-amber-500/8 border-l-2 border-l-amber-500" : ""
                             }`}
                           >
-                            <td className="px-4 py-3 font-mono font-bold text-amber-400">#{o.code}</td>
-                            <td className="px-4 py-3 text-slate-300 font-mono">{o.phone}</td>
-                            <td className="px-4 py-3 font-bold text-white">
+                            <td className="px-4 py-3 font-mono font-bold text-amber-700 dark:text-amber-400">#{o.code}</td>
+                            <td className="px-4 py-3 text-slate-700 dark:text-slate-300 font-mono">{o.phone}</td>
+                            <td className="px-4 py-3 font-bold text-slate-900 dark:text-white">
                               {o.totalFormatted || formatMinorCurrency(o.totalKobo, o.currency)}
                             </td>
                             <td className="px-4 py-3">
@@ -1417,7 +1427,7 @@ function AdminPageContent() {
                                 {o.status.replace(/_/g, " ")}
                               </span>
                             </td>
-                            <td className="px-4 py-3 text-slate-400">{o.rider?.name || "—"}</td>
+                            <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{o.rider?.name || "—"}</td>
                           </tr>
                         ))
                       )}
@@ -1429,19 +1439,19 @@ function AdminPageContent() {
               {/* Order detail panel */}
               <div className="lg:col-span-5">
                 {selectedOrder ? (
-                  <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden sticky top-24">
+                  <div className="rounded-2xl bg-white border border-slate-200 shadow-xs dark:bg-slate-900 dark:border-slate-800 dark:shadow-none overflow-hidden sticky top-24">
                     {/* Panel header */}
-                    <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-800/50">
+                    <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/50 flex items-center justify-between">
                       <div>
-                        <span className="font-mono font-black text-amber-400 text-lg">
+                        <span className="font-mono font-black text-amber-700 dark:text-amber-400 text-lg">
                           #{selectedOrder.code}
                         </span>
                         {selectedOrder.customerName && (
-                          <p className="text-xs font-bold text-white mt-0.5">
+                          <p className="text-xs font-bold text-slate-900 dark:text-white mt-0.5">
                             {selectedOrder.customerName}
                           </p>
                         )}
-                        <p className="text-xs text-slate-400 mt-0.5 font-mono">{selectedOrder.phone}</p>
+                        <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 font-mono">{selectedOrder.phone}</p>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full border ${statusBadge(selectedOrder.status)}`}>
@@ -1449,7 +1459,7 @@ function AdminPageContent() {
                         </span>
                         <button
                           onClick={() => setSelectedOrder(null)}
-                          className="w-7 h-7 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-400 text-xs flex items-center justify-center transition-colors"
+                          className="w-7 h-7 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-600 dark:bg-slate-700 dark:hover:bg-slate-600 dark:text-slate-400 text-xs flex items-center justify-center transition-colors"
                         >
                           ✕
                         </button>
@@ -1458,15 +1468,15 @@ function AdminPageContent() {
 
                     <div className="p-5 space-y-5 max-h-[70vh] overflow-y-auto">
                       {/* Delivery info */}
-                      <div className="rounded-xl bg-slate-800/60 border border-slate-700 p-3.5 space-y-1.5 text-xs">
-                        <p className="font-semibold text-slate-100">{selectedOrder.location?.address}</p>
+                      <div className="rounded-xl bg-slate-50 border border-slate-200 dark:bg-slate-800/60 dark:border-slate-700 p-3.5 space-y-1.5 text-xs">
+                        <p className="font-semibold text-slate-900 dark:text-slate-100">{selectedOrder.location?.address}</p>
                         {selectedOrder.location?.landmark && (
-                          <p className="text-slate-400">📍 {selectedOrder.location.landmark}</p>
+                          <p className="text-slate-600 dark:text-slate-400">📍 {selectedOrder.location.landmark}</p>
                         )}
                         {selectedOrder.note && (
-                          <p className="text-amber-400 italic">💬 &quot;{selectedOrder.note}&quot;</p>
+                          <p className="text-amber-700 dark:text-amber-400 italic">💬 &quot;{selectedOrder.note}&quot;</p>
                         )}
-                        <p className="font-bold text-white mt-1">
+                        <p className="font-bold text-slate-900 dark:text-white mt-1">
                           {selectedOrder.totalFormatted ||
                             formatMinorCurrency(
                               selectedOrder.totalKobo,
@@ -1477,24 +1487,24 @@ function AdminPageContent() {
 
                       {/* Order Items & Preparation Options */}
                       {selectedOrder.items && selectedOrder.items.length > 0 && (
-                        <div className="rounded-xl bg-slate-800/60 border border-slate-700/80 p-3.5 space-y-2.5 text-xs">
-                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                        <div className="rounded-xl bg-slate-50 border border-slate-200 dark:bg-slate-800/60 dark:border-slate-700/80 p-3.5 space-y-2.5 text-xs">
+                          <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                             Order Items ({selectedOrder.items.length})
                           </p>
                           <div className="space-y-2">
                             {selectedOrder.items.map((item, idx) => (
                               <div
                                 key={`${item.presetId}-${idx}`}
-                                className="rounded-lg bg-slate-900/70 border border-slate-700/70 p-2.5 space-y-1.5"
+                                className="rounded-lg bg-white border border-slate-200 dark:bg-slate-900/70 dark:border-slate-700/70 p-2.5 space-y-1.5"
                               >
                                 <div className="flex items-start justify-between gap-2">
-                                  <p className="font-bold text-white">
-                                    <span className="font-mono text-amber-400 mr-1">
+                                  <p className="font-bold text-slate-900 dark:text-white">
+                                    <span className="font-mono text-amber-700 dark:text-amber-400 mr-1">
                                       {item.qty}×
                                     </span>
                                     {item.presetName}
                                   </p>
-                                  <span className="font-mono font-bold text-slate-300 shrink-0">
+                                  <span className="font-mono font-bold text-slate-700 dark:text-slate-300 shrink-0">
                                     {formatMinorCurrency(
                                       item.totalKobo || 0,
                                       selectedOrder.currency
@@ -1506,9 +1516,9 @@ function AdminPageContent() {
                                     {item.options.map((opt, optIdx) => (
                                       <span
                                         key={`${opt.groupId}-${opt.optionId}-${optIdx}`}
-                                        className="inline-flex items-center rounded-md bg-emerald-500/15 border border-emerald-500/35 px-1.5 py-0.5 text-[10px] font-bold text-emerald-200"
+                                        className="inline-flex items-center rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 dark:bg-emerald-500/15 dark:border-emerald-500/35 px-1.5 py-0.5 text-[10px] font-bold dark:text-emerald-200"
                                       >
-                                        <span className="text-emerald-400/90 font-semibold mr-1">
+                                        <span className="text-emerald-700 dark:text-emerald-400/90 font-semibold mr-1">
                                           {opt.groupName}:
                                         </span>
                                         <span>{opt.optionName}</span>
@@ -1517,7 +1527,7 @@ function AdminPageContent() {
                                   </div>
                                 )}
                                 {item.extras && item.extras.length > 0 && (
-                                  <ul className="pl-2.5 border-l border-amber-500/35 space-y-0.5 text-[11px] text-slate-300">
+                                  <ul className="pl-2.5 border-l border-amber-400 dark:border-amber-500/35 space-y-0.5 text-[11px] text-slate-700 dark:text-slate-300">
                                     {item.extras.map((ex, exIdx) => (
                                       <li key={`${ex.extraId}-${exIdx}`}>
                                         + {ex.name}
@@ -1535,36 +1545,36 @@ function AdminPageContent() {
                       )}
 
                       {/* Rider Dispatch Info (riders self-claim from the Rider Pool) */}
-                      <div className="rounded-xl bg-slate-800/60 border border-slate-700/80 p-3.5 space-y-1 text-xs">
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      <div className="rounded-xl bg-slate-50 border border-slate-200 dark:bg-slate-800/60 dark:border-slate-700/80 p-3.5 space-y-1 text-xs">
+                        <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                           Rider Dispatch
                         </p>
                         {selectedOrder.rider?.name ? (
-                          <p className="text-slate-200 font-semibold">
+                          <p className="text-slate-900 dark:text-slate-200 font-semibold">
                             {selectedOrder.rider.name}
                             {selectedOrder.rider.phone ? (
-                              <span className="font-mono text-slate-400 font-normal ml-1.5">
+                              <span className="font-mono text-slate-600 dark:text-slate-400 font-normal ml-1.5">
                                 ({selectedOrder.rider.phone})
                               </span>
                             ) : null}
                           </p>
                         ) : null}
-                        <p className="text-slate-400 leading-relaxed">
+                        <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
                           Riders claim prepared orders directly from the Rider Pool and mark{" "}
-                          <span className="text-slate-200 font-semibold">OUT FOR DELIVERY</span>{" "}
+                          <span className="text-slate-900 dark:text-slate-200 font-semibold">OUT FOR DELIVERY</span>{" "}
                           upon dispatch.
                         </p>
                       </div>
 
                       {/* Status transitions */}
                       <div className="space-y-2">
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Move to Status</p>
+                        <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Move to Status</p>
                         <div className="grid grid-cols-2 gap-1.5">
                           {ADMIN_TRANSITION_STATUSES.map((st) => (
                             <button
                               key={st}
                               onClick={() => handleUpdateStatus(selectedOrder.id, st)}
-                              className="py-2 text-[10px] font-bold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors"
+                              className="py-2 text-[10px] font-bold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 transition-colors"
                             >
                               → {st.replace(/_/g, " ")}
                             </button>
@@ -1586,7 +1596,7 @@ function AdminPageContent() {
                               status: selectedOrder.status,
                             })
                           }
-                          className="w-full py-2.5 text-xs font-bold rounded-xl bg-red-500/10 hover:bg-red-500/20 disabled:opacity-40 disabled:cursor-not-allowed text-red-400 border border-red-500/25 transition-colors"
+                          className="w-full py-2.5 text-xs font-bold rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 dark:bg-red-500/10 dark:hover:bg-red-500/20 dark:text-red-400 dark:border-red-500/25 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                         >
                           💳 Issue Refund
                         </button>
@@ -1599,7 +1609,7 @@ function AdminPageContent() {
                     </div>
                   </div>
                 ) : (
-                  <div className="rounded-2xl bg-slate-900 border border-slate-800 p-10 text-center">
+                  <div className="rounded-2xl bg-white border border-slate-200 shadow-xs dark:bg-slate-900 dark:border-slate-800 dark:shadow-none p-10 text-center">
                     <p className="text-2xl mb-3">👈</p>
                     <p className="text-sm text-slate-500">Select an order to manage it</p>
                   </div>
@@ -1617,8 +1627,8 @@ function AdminPageContent() {
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h1 className="text-2xl font-black text-white">Products</h1>
-                <p className="text-sm text-slate-400 mt-1">
+                <h1 className="text-2xl font-black text-slate-900 dark:text-white">Products</h1>
+                <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
                   {presets.length} meal presets · manage your catalog
                 </p>
               </div>
@@ -1637,14 +1647,14 @@ function AdminPageContent() {
               placeholder="Search products…"
               value={productSearch}
               onChange={(e) => setProductSearch(e.target.value)}
-              className="w-full sm:w-72 text-xs bg-slate-900 border border-slate-800 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-3.5 py-2.5 text-slate-100 outline-none transition-all"
+              className="w-full sm:w-72 text-xs bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-3.5 py-2.5 outline-none transition-all"
             />
 
             {/* Product grid */}
             {filteredProducts.length === 0 ? (
-              <div className="rounded-2xl bg-slate-900 border border-slate-800 p-16 text-center">
+              <div className="rounded-2xl bg-white border border-slate-200 shadow-xs dark:bg-slate-900 dark:border-slate-800 dark:shadow-none p-16 text-center">
                 <p className="text-3xl mb-3">🍳</p>
-                <p className="text-slate-400 text-sm font-medium">No products yet</p>
+                <p className="text-slate-700 dark:text-slate-400 text-sm font-medium">No products yet</p>
                 <p className="text-slate-500 text-xs mt-1 mb-5">Add your first meal preset to start taking orders.</p>
                 <button
                   onClick={openCreateProduct}
@@ -1658,11 +1668,11 @@ function AdminPageContent() {
                 {filteredProducts.map((preset) => (
                   <div
                     key={preset.id}
-                    className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden flex flex-col group hover:border-slate-700 transition-colors"
+                    className="rounded-2xl bg-white border border-slate-200 shadow-xs hover:border-slate-300 dark:bg-slate-900 dark:border-slate-800 dark:shadow-none dark:hover:border-slate-700 overflow-hidden flex flex-col group transition-colors"
                   >
                     {/* Image */}
                     {preset.imageUrl ? (
-                      <div className="relative h-44 bg-slate-800 overflow-hidden">
+                      <div className="relative h-44 bg-slate-200 dark:bg-slate-800 overflow-hidden">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={preset.imageUrl}
@@ -1670,29 +1680,29 @@ function AdminPageContent() {
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-slate-900/80 via-transparent to-transparent" />
-                        <span className="absolute bottom-3 left-3 font-mono font-black text-amber-400 text-lg">
+                        <span className="absolute bottom-3 left-3 font-mono font-black text-amber-800 bg-white/95 dark:bg-slate-950/85 dark:text-amber-400 px-2.5 py-0.5 rounded-lg shadow-xs text-base">
                           {formatNGN(preset.priceKobo)}
                         </span>
                         <span
                           className={`absolute top-3 right-3 text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                             preset.isAvailable
-                              ? "bg-emerald-500/80 text-white border-emerald-400"
-                              : "bg-red-500/80 text-white border-red-400"
+                              ? "bg-emerald-600 text-white border-emerald-500"
+                              : "bg-red-600 text-white border-red-500"
                           }`}
                         >
                           {preset.isAvailable ? "Available" : "Sold Out"}
                         </span>
                       </div>
                     ) : (
-                      <div className="h-20 bg-slate-800 flex items-center justify-between px-4">
-                        <span className="font-mono font-black text-amber-400 text-xl">
+                      <div className="h-20 bg-slate-50 border-b border-slate-200 dark:bg-slate-800 dark:border-slate-700 flex items-center justify-between px-4">
+                        <span className="font-mono font-black text-amber-700 dark:text-amber-400 text-xl">
                           {formatNGN(preset.priceKobo)}
                         </span>
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                             preset.isAvailable
-                              ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-                              : "bg-red-500/15 text-red-400 border-red-500/30"
+                              ? "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30"
+                              : "bg-red-50 text-red-800 border-red-200 dark:bg-red-500/15 dark:text-red-400 dark:border-red-500/30"
                           }`}
                         >
                           {preset.isAvailable ? "Available" : "Sold Out"}
@@ -1703,9 +1713,9 @@ function AdminPageContent() {
                     {/* Body */}
                     <div className="p-4 flex-1 flex flex-col gap-2">
                       <div>
-                        <h3 className="font-bold text-white text-sm">{preset.name}</h3>
+                        <h3 className="font-bold text-slate-900 dark:text-white text-sm">{preset.name}</h3>
                         {preset.description && (
-                          <p className="text-xs text-slate-400 mt-0.5 line-clamp-2">{preset.description}</p>
+                          <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 line-clamp-2">{preset.description}</p>
                         )}
                       </div>
 
@@ -1715,7 +1725,7 @@ function AdminPageContent() {
                           {preset.components.slice(0, 4).map((c, i) => (
                             <span
                               key={i}
-                              className="text-[10px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded-full border border-slate-700"
+                              className="text-[10px] bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-400 px-2 py-0.5 rounded-full border dark:border-slate-700"
                             >
                               {c}
                             </span>
@@ -1745,26 +1755,26 @@ function AdminPageContent() {
                     </div>
 
                     {/* Actions */}
-                    <div className="px-4 pb-4 flex items-center gap-2 border-t border-slate-800 pt-3">
+                    <div className="px-4 pb-4 flex items-center gap-2 border-t border-slate-200 dark:border-slate-800 pt-3">
                       <button
                         onClick={() => handleToggleAvailability(preset.id, preset.isAvailable)}
                         className={`flex-1 py-2 text-xs font-bold rounded-xl border transition-colors ${
                           preset.isAvailable
-                            ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/25 hover:bg-emerald-500/20"
-                            : "bg-red-500/10 text-red-400 border-red-500/25 hover:bg-red-500/20"
+                            ? "bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/25 dark:hover:bg-emerald-500/20"
+                            : "bg-red-50 text-red-800 border-red-200 hover:bg-red-100 dark:bg-red-500/10 dark:text-red-400 dark:border-red-500/25 dark:hover:bg-red-500/20"
                         }`}
                       >
                         {preset.isAvailable ? "Mark Sold Out" : "Mark Available"}
                       </button>
                       <button
                         onClick={() => openEditProduct(preset)}
-                        className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 transition-colors"
+                        className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl border dark:border-slate-700 transition-colors"
                       >
                         Edit
                       </button>
                       <button
                         onClick={() => setDeleteConfirm(preset.id)}
-                        className="px-3.5 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs font-bold rounded-xl border border-red-500/25 transition-colors"
+                        className="px-3.5 py-2 bg-red-50 hover:bg-red-100 text-red-700 border-red-200 dark:bg-red-500/10 dark:hover:bg-red-500/20 dark:text-red-400 text-xs font-bold rounded-xl border dark:border-red-500/25 transition-colors"
                       >
                         Delete
                       </button>
@@ -1776,16 +1786,16 @@ function AdminPageContent() {
 
             {/* Rollback history */}
             {versions.length > 0 && (
-              <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden mt-8">
-                <div className="px-5 py-4 border-b border-slate-800">
-                  <h3 className="font-bold text-white text-sm">📜 Version History</h3>
-                  <p className="text-xs text-slate-400 mt-0.5">Roll back to a previous catalog state</p>
+              <div className="rounded-2xl bg-white border border-slate-200 shadow-xs dark:bg-slate-900 dark:border-slate-800 dark:shadow-none overflow-hidden mt-8">
+                <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+                  <h3 className="font-bold text-slate-900 dark:text-white text-sm">📜 Version History</h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Roll back to a previous catalog state</p>
                 </div>
-                <div className="divide-y divide-slate-800">
+                <div className="divide-y divide-slate-200 dark:divide-slate-800">
                   {versions.map((ver) => (
                     <div key={ver.versionId} className="flex items-center justify-between px-5 py-3.5">
                       <div>
-                        <span className="font-mono text-sm text-slate-200 font-bold">{ver.versionId}</span>
+                        <span className="font-mono text-sm text-slate-900 dark:text-slate-200 font-bold">{ver.versionId}</span>
                         <p className="text-xs text-slate-500 mt-0.5">
                           {ver.changeReason} · by {ver.changedBy} ·{" "}
                           {new Date(ver.timestamp).toLocaleString()}
@@ -1793,7 +1803,7 @@ function AdminPageContent() {
                       </div>
                       <button
                         onClick={() => handleRollback(ver.versionId)}
-                        className="px-3.5 py-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs font-bold rounded-xl border border-amber-500/25 transition-colors"
+                        className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-500/10 dark:hover:bg-amber-500/20 dark:text-amber-400 text-xs font-bold rounded-xl border dark:border-amber-500/25 transition-colors"
                       >
                         ↺ Rollback
                       </button>
@@ -1824,14 +1834,14 @@ function AdminPageContent() {
         {activeTab === "customers" && (
           <div className="space-y-6">
             <div>
-              <h1 className="text-2xl font-black text-white">Customers</h1>
-              <p className="text-sm text-slate-400 mt-1">{customers.length} registered customers</p>
+              <h1 className="text-2xl font-black text-slate-900 dark:text-white">Customers</h1>
+              <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">{customers.length} registered customers</p>
             </div>
 
-            <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
+            <div className="rounded-2xl bg-white border border-slate-200 shadow-xs dark:bg-slate-900 dark:border-slate-800 dark:shadow-none overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-800">
+                  <thead className="bg-slate-50 border-b border-slate-200 dark:bg-slate-950/60 dark:border-slate-800">
                     <tr className="text-[10px] uppercase tracking-wider text-slate-500">
                       <th className="px-4 py-3 font-semibold">Name</th>
                       <th className="px-4 py-3 font-semibold">Phone</th>
@@ -1841,7 +1851,7 @@ function AdminPageContent() {
                       <th className="px-4 py-3 font-semibold">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/60">
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60">
                     {customers.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="px-4 py-10 text-center text-slate-500 italic">
@@ -1850,17 +1860,17 @@ function AdminPageContent() {
                       </tr>
                     ) : (
                       customers.map((c) => (
-                        <tr key={c.id} className="hover:bg-slate-800/40 transition-colors">
-                          <td className="px-4 py-3 font-bold text-white font-sans">{c.name}</td>
-                          <td className="px-4 py-3 text-slate-300 font-mono">{c.phone}</td>
-                          <td className="px-4 py-3 font-bold text-amber-400">{c.orderCount}</td>
-                          <td className="px-4 py-3 font-bold text-white">{formatNGN(c.totalSpentKobo)}</td>
+                        <tr key={c.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                          <td className="px-4 py-3 font-bold text-slate-900 dark:text-white font-sans">{c.name}</td>
+                          <td className="px-4 py-3 text-slate-700 dark:text-slate-300 font-mono">{c.phone}</td>
+                          <td className="px-4 py-3 font-bold text-amber-700 dark:text-amber-400">{c.orderCount}</td>
+                          <td className="px-4 py-3 font-bold text-slate-900 dark:text-white">{formatNGN(c.totalSpentKobo)}</td>
                           <td className="px-4 py-3">
                             <span
                               className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                                 c.isBlocked
-                                  ? "bg-red-500/15 text-red-400 border-red-500/30"
-                                  : "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                                  ? "bg-red-50 text-red-800 border-red-200 dark:bg-red-500/15 dark:text-red-400 dark:border-red-500/30"
+                                  : "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30"
                               }`}
                             >
                               {c.isBlocked ? "Blocked" : "Active"}
@@ -1871,8 +1881,8 @@ function AdminPageContent() {
                               onClick={() => handleBlockCustomer(c.phone, c.isBlocked)}
                               className={`text-xs font-bold px-3 py-1.5 rounded-lg transition-colors ${
                                 c.isBlocked
-                                  ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 hover:bg-emerald-500/20"
-                                  : "bg-red-500/10 text-red-400 border border-red-500/25 hover:bg-red-500/20"
+                                  ? "bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/25 dark:hover:bg-emerald-500/20"
+                                  : "bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 dark:bg-red-500/10 dark:text-red-400 dark:border-red-500/25 dark:hover:bg-red-500/20"
                               }`}
                             >
                               {c.isBlocked ? "Unblock" : "Block"}
@@ -1933,8 +1943,8 @@ function AdminPageContent() {
           <div className="space-y-6">
             <div className="flex items-center justify-between">
               <div>
-                <h1 className="text-2xl font-black text-white">Users</h1>
-                <p className="text-sm text-slate-400 mt-1">
+                <h1 className="text-2xl font-black text-slate-900 dark:text-white">Users</h1>
+                <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
                   {opsUsers.length} user{opsUsers.length !== 1 ? "s" : ""} · OPS operators and admins
                 </p>
               </div>
@@ -1950,10 +1960,10 @@ function AdminPageContent() {
               </button>
             </div>
 
-            <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
+            <div className="rounded-2xl bg-white border border-slate-200 shadow-xs dark:bg-slate-900 dark:border-slate-800 dark:shadow-none overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-800">
+                  <thead className="bg-slate-50 border-b border-slate-200 dark:bg-slate-950/60 dark:border-slate-800">
                     <tr className="text-[10px] uppercase tracking-wider text-slate-500">
                       <th className="px-4 py-3 font-semibold">Name</th>
                       <th className="px-4 py-3 font-semibold">Email</th>
@@ -1964,7 +1974,7 @@ function AdminPageContent() {
                       <th className="px-4 py-3 font-semibold">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/60">
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60">
                     {opsUsers.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="px-4 py-10 text-center text-slate-500 italic">
@@ -1973,26 +1983,26 @@ function AdminPageContent() {
                       </tr>
                     ) : (
                       opsUsers.map((u) => (
-                        <tr key={u.id} className="hover:bg-slate-800/40 transition-colors">
-                          <td className="px-4 py-3 font-bold text-white">{u.fullName}</td>
-                          <td className="px-4 py-3 text-slate-300 font-mono text-[11px]">{u.email}</td>
+                        <tr key={u.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                          <td className="px-4 py-3 font-bold text-slate-900 dark:text-white">{u.fullName}</td>
+                          <td className="px-4 py-3 text-slate-700 dark:text-slate-300 font-mono text-[11px]">{u.email}</td>
                           <td className="px-4 py-3">
                             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                               u.role === "SUPER_ADMIN"
-                                ? "bg-amber-500/15 text-amber-400 border-amber-500/30"
-                                : "bg-blue-500/15 text-blue-400 border-blue-500/30"
+                                ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/30"
+                                : "bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-500/15 dark:text-blue-400 dark:border-blue-500/30"
                             }`}>
                               {u.role === "SUPER_ADMIN" ? "Super Admin" : "OPS"}
                             </span>
                           </td>
-                          <td className="px-4 py-3 text-slate-300">
-                            {u.kitchenName || (u.kitchenId ? `Kitchen #${u.kitchenId}` : <span className="text-slate-600 italic">—</span>)}
+                          <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
+                            {u.kitchenName || (u.kitchenId ? `Kitchen #${u.kitchenId}` : <span className="text-slate-400 dark:text-slate-600 italic">—</span>)}
                           </td>
                           <td className="px-4 py-3">
                             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                               u.active !== false
-                                ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-                                : "bg-red-500/15 text-red-400 border-red-500/30"
+                                ? "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30"
+                                : "bg-red-50 text-red-800 border-red-200 dark:bg-red-500/15 dark:text-red-400 dark:border-red-500/30"
                             }`}>
                               {u.active !== false ? "Active" : "Inactive"}
                             </span>
@@ -2004,7 +2014,7 @@ function AdminPageContent() {
                             {u.active !== false && (
                               <button
                                 onClick={() => setUserDeactivateConfirm(u.id)}
-                                className="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-red-500/10 text-red-400 border border-red-500/25 hover:bg-red-500/20 transition-colors"
+                                className="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 dark:bg-red-500/10 dark:text-red-400 dark:border-red-500/25 dark:hover:bg-red-500/20 transition-colors"
                               >
                                 Deactivate
                               </button>
@@ -2028,18 +2038,18 @@ function AdminPageContent() {
         <>
           {/* Backdrop */}
           <div
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm"
+            className="fixed inset-0 z-50 bg-slate-900/45 dark:bg-black/70 backdrop-blur-sm"
             onClick={closeProductDrawer}
           />
           {/* Drawer */}
-          <div className="fixed inset-y-0 right-0 z-50 w-full max-w-lg bg-slate-900 border-l border-slate-800 shadow-2xl flex flex-col">
+          <div className="fixed inset-y-0 right-0 z-50 w-full max-w-lg bg-white border-l border-slate-200 dark:bg-slate-900 dark:border-slate-800 shadow-2xl flex flex-col">
             {/* Drawer header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 shrink-0">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
               <div>
-                <h2 className="font-black text-white text-lg">
+                <h2 className="font-black text-slate-900 dark:text-white text-lg">
                   {productDrawer === "create" ? "Add New Product" : "Edit Product"}
                 </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                   {productDrawer === "create"
                     ? "Create a new meal preset for your menu"
                     : `Editing: ${editingPreset.name}`}
@@ -2049,7 +2059,7 @@ function AdminPageContent() {
                 type="button"
                 disabled={productSaving}
                 onClick={closeProductDrawer}
-                className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-slate-400 flex items-center justify-center text-sm transition-colors"
+                className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-400 disabled:opacity-60 flex items-center justify-center text-sm transition-colors"
               >
                 ✕
               </button>
@@ -2060,7 +2070,7 @@ function AdminPageContent() {
               <div className="p-6 space-y-5">
                 {/* Name */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">
                     Product Name *
                   </label>
                   <input
@@ -2068,17 +2078,17 @@ function AdminPageContent() {
                     placeholder="e.g. Classic Egg & Bread Combo"
                     value={editingPreset.name || ""}
                     onChange={(e) => setEditingPreset({ ...editingPreset, name: e.target.value })}
-                    className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 outline-none transition-all"
+                    className="w-full text-sm bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 dark:bg-slate-950 dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-500 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 outline-none transition-all"
                   />
                 </div>
 
                 {/* Price */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">
                     Price (₦) *
                   </label>
                   <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-bold">₦</span>
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 text-sm font-bold">₦</span>
                     <input
                       type="number"
                       placeholder="e.g. 1500"
@@ -2086,7 +2096,7 @@ function AdminPageContent() {
                       step="any"
                       value={editingPreset.priceKobo ? editingPreset.priceKobo / 100 : ""}
                       onChange={(e) => setEditingPreset({ ...editingPreset, priceKobo: Math.round(Number(e.target.value) * 100) })}
-                      className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl pl-8 pr-4 py-3 text-slate-100 font-mono outline-none transition-all"
+                      className="w-full text-sm bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 dark:bg-slate-950 dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-500 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl pl-8 pr-4 py-3 font-mono outline-none transition-all"
                     />
                   </div>
                   <p className="text-[11px] text-slate-500">
@@ -2098,7 +2108,7 @@ function AdminPageContent() {
 
                 {/* Description */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">
                     Description
                   </label>
                   <textarea
@@ -2106,13 +2116,13 @@ function AdminPageContent() {
                     value={editingPreset.description || ""}
                     onChange={(e) => setEditingPreset({ ...editingPreset, description: e.target.value })}
                     rows={3}
-                    className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 outline-none transition-all resize-none"
+                    className="w-full text-sm bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 dark:bg-slate-950 dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-500 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 outline-none transition-all resize-none"
                   />
                 </div>
 
                 {/* Components */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">
                     Meal Components
                   </label>
                   <input
@@ -2126,22 +2136,22 @@ function AdminPageContent() {
                         components: componentsRaw.split(",").map((s) => s.trim()).filter(Boolean),
                       })
                     }
-                    className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 outline-none transition-all"
+                    className="w-full text-sm bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 dark:bg-slate-950 dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-500 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 outline-none transition-all"
                   />
                   <p className="text-[11px] text-slate-500">Separate each component with a comma</p>
                 </div>
 
                 {/* Image */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">
                     Product Image
                   </label>
 
                   {/* File picker */}
-                  <label className="flex items-center gap-3 w-full cursor-pointer rounded-xl border-2 border-dashed border-slate-700 hover:border-amber-500/50 bg-slate-950 px-4 py-3 transition-colors group">
+                  <label className="flex items-center gap-3 w-full cursor-pointer rounded-xl border-2 border-dashed border-slate-300 hover:border-amber-500/60 bg-slate-50 dark:border-slate-700 dark:hover:border-amber-500/50 dark:bg-slate-950 px-4 py-3 transition-colors group">
                     <span className="text-xl">📷</span>
                     <div className="min-w-0">
-                      <p className="text-sm text-slate-300 font-semibold group-hover:text-amber-400 transition-colors">
+                      <p className="text-sm text-slate-700 dark:text-slate-300 font-semibold group-hover:text-amber-700 dark:group-hover:text-amber-400 transition-colors">
                         Upload from device
                       </p>
                       <p className="text-[11px] text-slate-500">JPG, PNG, WEBP up to 5 MB</p>
@@ -2169,9 +2179,9 @@ function AdminPageContent() {
 
                   {/* Divider */}
                   <div className="flex items-center gap-2 py-1">
-                    <div className="flex-1 h-px bg-slate-800" />
-                    <span className="text-[10px] text-slate-600 uppercase tracking-wider font-semibold">or paste URL</span>
-                    <div className="flex-1 h-px bg-slate-800" />
+                    <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
+                    <span className="text-[10px] text-slate-500 dark:text-slate-600 uppercase tracking-wider font-semibold">or paste URL</span>
+                    <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
                   </div>
 
                   <input
@@ -2179,12 +2189,12 @@ function AdminPageContent() {
                     placeholder="https://images.unsplash.com/…"
                     value={editingPreset.imageUrl?.startsWith("data:") ? "" : (editingPreset.imageUrl || "")}
                     onChange={(e) => setEditingPreset({ ...editingPreset, imageUrl: e.target.value })}
-                    className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 outline-none transition-all"
+                    className="w-full text-sm bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 dark:bg-slate-950 dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-500 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 outline-none transition-all"
                   />
 
                   {/* Preview */}
                   {editingPreset.imageUrl && (
-                    <div className="relative mt-2 rounded-xl overflow-hidden h-36 bg-slate-800 border border-slate-700">
+                    <div className="relative mt-2 rounded-xl overflow-hidden h-36 bg-slate-100 border border-slate-200 dark:bg-slate-800 dark:border-slate-700">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={editingPreset.imageUrl}
@@ -2204,16 +2214,16 @@ function AdminPageContent() {
                 </div>
 
                 {/* Availability toggle */}
-                <div className="flex items-center justify-between rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
+                <div className="flex items-center justify-between rounded-xl bg-slate-50 border border-slate-200 dark:bg-slate-950 dark:border-slate-700 px-4 py-3">
                   <div>
-                    <p className="text-sm font-semibold text-slate-200">Available on Menu</p>
+                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-200">Available on Menu</p>
                     <p className="text-xs text-slate-500">Customers can see and order this product</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setEditingPreset({ ...editingPreset, isAvailable: !editingPreset.isAvailable })}
                     className={`relative w-11 h-6 rounded-full transition-colors ${
-                      editingPreset.isAvailable ? "bg-emerald-500" : "bg-slate-700"
+                      editingPreset.isAvailable ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-700"
                     }`}
                   >
                     <span
@@ -2227,7 +2237,7 @@ function AdminPageContent() {
                 {/* Extras */}
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
                       Optional Extras / Add-ons
                     </label>
                     <button
@@ -2241,18 +2251,18 @@ function AdminPageContent() {
                           ],
                         })
                       }
-                      className="text-xs text-amber-400 hover:text-amber-300 font-bold transition-colors"
+                      className="text-xs text-amber-700 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 font-bold transition-colors"
                     >
                       + Add Extra
                     </button>
                   </div>
 
                   {(editingPreset.extras || []).length === 0 ? (
-                    <p className="text-xs text-slate-600 italic">No extras configured yet.</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-600 italic">No extras configured yet.</p>
                   ) : (
                     <div className="space-y-3">
                       {(editingPreset.extras || []).map((extra, idx) => (
-                        <div key={extra.id || idx} className="border border-slate-700 rounded-lg p-3 space-y-2 bg-slate-950/50">
+                        <div key={extra.id || idx} className="border border-slate-200 rounded-lg p-3 space-y-2 bg-slate-50 dark:border-slate-700 dark:bg-slate-950/50">
                           <div className="flex items-start gap-2">
                             <input
                               type="text"
@@ -2263,7 +2273,7 @@ function AdminPageContent() {
                                 updated[idx] = { ...updated[idx], name: e.target.value };
                                 setEditingPreset({ ...editingPreset, extras: updated });
                               }}
-                              className="flex-1 text-xs bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-lg px-3 py-2 text-slate-100 outline-none"
+                              className="flex-1 text-xs bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 dark:bg-slate-950 dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-500 focus:border-amber-500 rounded-lg px-3 py-2 outline-none"
                             />
                             <div className="flex flex-col gap-0.5 shrink-0">
                               <div className="relative">
@@ -2280,7 +2290,7 @@ function AdminPageContent() {
                                     updated[idx] = { ...updated[idx], priceKobo: Math.round(Number(e.target.value) * 100) };
                                     setEditingPreset({ ...editingPreset, extras: updated });
                                   }}
-                                  className="w-24 text-xs bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-lg pl-6 pr-2 py-2 text-slate-100 font-mono outline-none"
+                                  className="w-24 text-xs bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 dark:bg-slate-950 dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-500 focus:border-amber-500 rounded-lg pl-6 pr-2 py-2 font-mono outline-none"
                                 />
                               </div>
                             </div>
@@ -2290,7 +2300,7 @@ function AdminPageContent() {
                                 const updated = (editingPreset.extras || []).filter((_, i) => i !== idx);
                                 setEditingPreset({ ...editingPreset, extras: updated });
                               }}
-                              className="w-8 h-8 shrink-0 flex items-center justify-center bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg border border-red-500/25 transition-colors"
+                              className="w-8 h-8 shrink-0 flex items-center justify-center bg-red-50 hover:bg-red-100 text-red-700 border-red-200 dark:bg-red-500/10 dark:hover:bg-red-500/20 dark:text-red-400 rounded-lg border dark:border-red-500/25 transition-colors"
                             >
                               ✕
                             </button>
@@ -2308,7 +2318,7 @@ function AdminPageContent() {
                                 updated[idx] = { ...updated[idx], imageUrl: e.target.value };
                                 setEditingPreset({ ...editingPreset, extras: updated });
                               }}
-                              className="flex-1 text-xs bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-lg px-3 py-1.5 text-slate-100 outline-none"
+                              className="flex-1 text-xs bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 dark:bg-slate-950 dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-500 focus:border-amber-500 rounded-lg px-3 py-1.5 outline-none"
                             />
                           </div>
                         </div>
@@ -2330,14 +2340,14 @@ function AdminPageContent() {
               </div>
 
               {/* Drawer footer */}
-              <div className="sticky bottom-0 bg-slate-900 border-t border-slate-800 px-6 py-4 space-y-3">
+              <div className="sticky bottom-0 bg-white border-t border-slate-200 dark:bg-slate-900 dark:border-slate-800 px-6 py-4 space-y-3">
                 {productError && (
                   <div
                     role="alert"
-                    className="flex items-start gap-3 rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-xs text-red-300 whitespace-pre-line"
+                    className="flex items-start gap-3 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-xs text-red-800 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-300 whitespace-pre-line"
                   >
                     <AlertCircle
-                      className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
+                      className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5"
                       aria-hidden="true"
                     />
                     <span className="leading-relaxed">{productError}</span>
@@ -2348,7 +2358,7 @@ function AdminPageContent() {
                     type="button"
                     disabled={productSaving}
                     onClick={closeProductDrawer}
-                    className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-slate-200 font-bold text-sm rounded-xl border border-slate-700 transition-colors"
+                    className="flex-1 py-3 bg-white hover:bg-slate-50 text-slate-700 border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 disabled:opacity-60 font-bold text-sm rounded-xl border transition-colors"
                   >
                     Cancel
                   </button>
@@ -2375,27 +2385,27 @@ function AdminPageContent() {
       ══════════════════════════════════════════════════════════════════ */}
       {deleteConfirm && (
         <>
-          <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-sm shadow-2xl space-y-4">
+          <div className="fixed inset-0 z-50 bg-slate-900/45 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white border border-slate-200 dark:bg-slate-900 dark:border-slate-700 rounded-2xl p-6 w-full max-w-sm shadow-2xl space-y-4">
               <div className="text-center space-y-2">
-                <div className="w-12 h-12 rounded-2xl bg-red-500/15 border border-red-500/25 flex items-center justify-center text-2xl mx-auto">
+                <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-200 dark:bg-red-500/15 dark:border-red-500/25 flex items-center justify-center text-2xl mx-auto">
                   🗑️
                 </div>
-                <h3 className="font-black text-white text-lg">Delete Product?</h3>
-                <p className="text-sm text-slate-400">
+                <h3 className="font-black text-slate-900 dark:text-white text-lg">Delete Product?</h3>
+                <p className="text-sm text-slate-600 dark:text-slate-400">
                   This product will be removed from your menu. This action cannot be undone.
                 </p>
               </div>
               <div className="flex gap-3">
                 <button
                   onClick={() => setDeleteConfirm(null)}
-                  className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm rounded-xl border border-slate-700 transition-colors"
+                  className="flex-1 py-3 bg-white hover:bg-slate-50 text-slate-700 border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 font-bold text-sm rounded-xl border transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={() => handleDeleteProduct(deleteConfirm)}
-                  className="flex-1 py-3 bg-red-500 hover:bg-red-400 text-white font-black text-sm rounded-xl shadow-lg shadow-red-500/25 transition-all"
+                  className="flex-1 py-3 bg-red-600 hover:bg-red-500 text-white font-black text-sm rounded-xl shadow-lg shadow-red-600/25 transition-all"
                 >
                   Delete
                 </button>
@@ -2410,30 +2420,30 @@ function AdminPageContent() {
       ══════════════════════════════════════════════════════════════════ */}
       {userDrawer && (
         <>
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" onClick={() => setUserDrawer(false)} />
-          <div className="fixed inset-y-0 right-0 z-50 w-full max-w-lg bg-slate-900 border-l border-slate-800 shadow-2xl flex flex-col overflow-y-auto">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 shrink-0 sticky top-0 bg-slate-900 z-10">
+          <div className="fixed inset-0 z-50 bg-slate-900/45 dark:bg-black/70 backdrop-blur-sm" onClick={() => setUserDrawer(false)} />
+          <div className="fixed inset-y-0 right-0 z-50 w-full max-w-lg bg-white border-l border-slate-200 dark:bg-slate-900 dark:border-slate-800 shadow-2xl flex flex-col overflow-y-auto">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0 sticky top-0 bg-white dark:bg-slate-900 z-10">
               <div>
-                <h2 className="font-black text-white text-lg">Add New User</h2>
-                <p className="text-xs text-slate-400 mt-0.5">Create an OPS operator or Super Admin account</p>
+                <h2 className="font-black text-slate-900 dark:text-white text-lg">Add New User</h2>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Create an OPS operator or Super Admin account</p>
               </div>
-              <button onClick={() => setUserDrawer(false)} className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 flex items-center justify-center text-sm transition-colors">✕</button>
+              <button onClick={() => setUserDrawer(false)} className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-400 flex items-center justify-center text-sm transition-colors">✕</button>
             </div>
 
             <form onSubmit={handleCreateOpsUser} className="p-6 space-y-5 flex-1">
               {/* Role */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">Role *</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">Role *</label>
                 <div className="grid grid-cols-2 gap-3">
                   {[{ val: "OPS", label: "🏪 OPS Operator", desc: "Kitchen-scoped access" }, { val: "SUPER_ADMIN", label: "⚡ Super Admin", desc: "Full platform access" }].map((r) => (
                     <button
                       key={r.val}
                       type="button"
                       onClick={() => setEditingUser({ ...editingUser, role: r.val })}
-                      className={`p-3 rounded-xl border-2 text-left transition-all ${editingUser.role === r.val ? "border-amber-500 bg-amber-500/10" : "border-slate-700 hover:border-slate-600"}`}
+                      className={`p-3 rounded-xl border-2 text-left transition-all ${editingUser.role === r.val ? "border-amber-500 bg-amber-50 dark:bg-amber-500/10" : "border-slate-200 hover:border-slate-300 bg-white dark:bg-transparent dark:border-slate-700 dark:hover:border-slate-600"}`}
                     >
-                      <p className="text-sm font-bold text-white">{r.label}</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">{r.desc}</p>
+                      <p className="text-sm font-bold text-slate-900 dark:text-white">{r.label}</p>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">{r.desc}</p>
                     </button>
                   ))}
                 </div>
@@ -2441,37 +2451,37 @@ function AdminPageContent() {
 
               {/* Full Name */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">Full Name *</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">Full Name *</label>
                 <input
                   type="text" required
                   value={editingUser.fullName}
                   onChange={(e) => setEditingUser({ ...editingUser, fullName: e.target.value })}
                   placeholder="e.g. Ibrahim Wuse"
-                  className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 outline-none transition-all"
+                  className="w-full text-sm bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 dark:bg-slate-950 dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-500 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 outline-none transition-all"
                 />
               </div>
 
               {/* Email */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">Email Address *</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">Email Address *</label>
                 <input
                   type="email" required
                   value={editingUser.email}
                   onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })}
                   placeholder="operator@kitchen.com"
-                  className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 outline-none transition-all"
+                  className="w-full text-sm bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 dark:bg-slate-950 dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-500 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 outline-none transition-all"
                 />
               </div>
 
               {/* Kitchen (OPS only) */}
               {editingUser.role === "OPS" && (
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">Assigned Kitchen *</label>
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">Assigned Kitchen *</label>
                   <select
                     required
                     value={editingUser.kitchenId}
                     onChange={(e) => setEditingUser({ ...editingUser, kitchenId: e.target.value })}
-                    className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 outline-none transition-all"
+                    className="w-full text-sm bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-700 dark:text-slate-100 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 outline-none transition-all"
                   >
                     <option value="">Select a kitchen…</option>
                     {kitchens.map((k) => (
@@ -2479,29 +2489,29 @@ function AdminPageContent() {
                     ))}
                   </select>
                   {kitchens.length === 0 && (
-                    <p className="text-[11px] text-amber-500">⚠️ No kitchens found. Create a kitchen first in the Kitchens tab.</p>
+                    <p className="text-[11px] text-amber-700 dark:text-amber-400">⚠️ No kitchens found. Create a kitchen first in the Kitchens tab.</p>
                   )}
                 </div>
               )}
 
               {/* Password (optional) */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
-                  Password <span className="text-slate-600 normal-case font-normal">(leave blank to auto-generate)</span>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">
+                  Password <span className="text-slate-500 normal-case font-normal">(leave blank to auto-generate)</span>
                 </label>
                 <input
                   type="text"
                   value={editingUser.password}
                   onChange={(e) => setEditingUser({ ...editingUser, password: e.target.value })}
                   placeholder="Auto-generate if empty"
-                  className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 text-slate-100 font-mono outline-none transition-all"
+                  className="w-full text-sm bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 dark:bg-slate-950 dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-500 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl px-4 py-3 font-mono outline-none transition-all"
                 />
                 <p className="text-[11px] text-slate-500">If left blank, a secure password will be generated and shown once after creation.</p>
               </div>
 
               {/* Submit */}
-              <div className="flex gap-3 pt-4 sticky bottom-0 bg-slate-900 border-t border-slate-800 -mx-6 px-6 pb-6">
-                <button type="button" onClick={() => setUserDrawer(false)} className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm rounded-xl border border-slate-700 transition-colors">Cancel</button>
+              <div className="flex gap-3 pt-4 sticky bottom-0 bg-white border-t border-slate-200 dark:bg-slate-900 dark:border-slate-800 -mx-6 px-6 pb-6">
+                <button type="button" onClick={() => setUserDrawer(false)} className="flex-1 py-3 bg-white hover:bg-slate-50 text-slate-700 border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 font-bold text-sm rounded-xl border dark:border-slate-700 transition-colors">Cancel</button>
                 <button type="submit" disabled={userSaving} className="flex-1 py-3 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-black text-sm rounded-xl shadow-lg shadow-amber-500/25 transition-all">
                   {userSaving ? "Creating…" : "Create User"}
                 </button>
@@ -2515,15 +2525,15 @@ function AdminPageContent() {
           USER DEACTIVATE CONFIRMATION
       ══════════════════════════════════════════════════════════════════ */}
       {userDeactivateConfirm !== null && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-sm shadow-2xl space-y-5">
+        <div className="fixed inset-0 z-50 bg-slate-900/45 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 dark:bg-slate-900 dark:border-slate-700 rounded-2xl p-6 w-full max-w-sm shadow-2xl space-y-5">
             <div>
-              <h3 className="font-black text-white text-lg">Deactivate User?</h3>
-              <p className="text-sm text-slate-400 mt-2">This will immediately invalidate their active sessions and block access. This action can only be reversed by the backend team.</p>
+              <h3 className="font-black text-slate-900 dark:text-white text-lg">Deactivate User?</h3>
+              <p className="text-sm text-slate-600 dark:text-slate-400 mt-2">This will immediately invalidate their active sessions and block access. This action can only be reversed by the backend team.</p>
             </div>
             <div className="flex gap-3">
-              <button onClick={() => setUserDeactivateConfirm(null)} className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm rounded-xl border border-slate-700 transition-colors">Cancel</button>
-              <button onClick={() => handleDeactivateUser(userDeactivateConfirm)} className="flex-1 py-3 bg-red-500 hover:bg-red-400 text-white font-black text-sm rounded-xl shadow-lg shadow-red-500/25 transition-all">Deactivate</button>
+              <button onClick={() => setUserDeactivateConfirm(null)} className="flex-1 py-3 bg-white hover:bg-slate-50 text-slate-700 border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 font-bold text-sm rounded-xl border dark:border-slate-700 transition-colors">Cancel</button>
+              <button onClick={() => handleDeactivateUser(userDeactivateConfirm)} className="flex-1 py-3 bg-red-600 hover:bg-red-500 text-white font-black text-sm rounded-xl shadow-lg shadow-red-600/25 transition-all">Deactivate</button>
             </div>
           </div>
         </div>
@@ -2533,15 +2543,15 @@ function AdminPageContent() {
           GENERATED PASSWORD MODAL
       ══════════════════════════════════════════════════════════════════ */}
       {createdUserPassword && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-amber-500/30 rounded-2xl p-6 w-full max-w-sm shadow-2xl space-y-5">
+        <div className="fixed inset-0 z-50 bg-slate-900/45 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-amber-300 dark:bg-slate-900 dark:border-amber-500/30 rounded-2xl p-6 w-full max-w-sm shadow-2xl space-y-5">
             <div>
-              <h3 className="font-black text-white text-lg">🔑 User Created!</h3>
-              <p className="text-sm text-slate-400 mt-2">Share this auto-generated password with the operator. <strong className="text-amber-400">It will not be shown again.</strong></p>
+              <h3 className="font-black text-slate-900 dark:text-white text-lg">🔑 User Created!</h3>
+              <p className="text-sm text-slate-600 dark:text-slate-400 mt-2">Share this auto-generated password with the operator. <strong className="text-amber-800 dark:text-amber-400">It will not be shown again.</strong></p>
             </div>
-            <div className="bg-slate-950 border border-slate-700 rounded-xl p-4">
-              <p className="text-xs text-slate-500 mb-1 uppercase tracking-wider font-semibold">Generated Password</p>
-              <p className="font-mono text-amber-400 text-lg font-bold tracking-wider break-all">{createdUserPassword}</p>
+            <div className="bg-slate-50 border border-slate-300 dark:bg-slate-950 dark:border-slate-700 rounded-xl p-4">
+              <p className="text-xs text-slate-600 dark:text-slate-500 mb-1 uppercase tracking-wider font-semibold">Generated Password</p>
+              <p className="font-mono text-amber-800 dark:text-amber-400 text-lg font-bold tracking-wider break-all">{createdUserPassword}</p>
             </div>
             <button
               onClick={() => {
@@ -2564,7 +2574,8 @@ function AdminPageContent() {
         onClose={() => setRefundModalTarget(null)}
         onSuccess={handleRefundSuccess}
       />
-    </div>
+      </div>
+    </PortalThemeProvider>
   );
 }
 
@@ -2572,7 +2583,7 @@ export default function AdminPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+        <div className="min-h-screen bg-slate-100/90 flex items-center justify-center">
           <div className="w-10 h-10 border-4 border-amber-500/30 border-t-amber-500 rounded-full animate-spin" />
         </div>
       }

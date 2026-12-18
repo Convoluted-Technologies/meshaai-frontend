@@ -58,27 +58,47 @@ export const OPS_TRANSITION_LABELS: Partial<Record<OrderStatus, string>> = {
 
 /**
  * Shared Tailwind badge classes for all order and payment statuses across `/ops` and `/mshsuper`.
+ * Default classes render high-contrast Light Mode pills (matching the Rider portal);
+ * `dark:` classes apply strictly inside `[data-portal-theme="dark"]`.
  */
 const STATUS_BADGE_MAP: Record<string, string> = {
-  PENDING_PAYMENT: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-  PAID: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
-  SCHEDULED: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/35',
-  CONFIRMED: 'bg-violet-500/15 text-violet-400 border-violet-500/30',
-  PREPARING: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
-  OUT_FOR_DELIVERY: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30',
-  DELIVERED: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-  CANCELLED: 'bg-red-500/15 text-red-400 border-red-500/30',
-  EXPIRED: 'bg-slate-600/20 text-slate-400 border-slate-600/40',
-  REFUNDED: 'bg-red-500/15 text-red-400 border-red-500/30',
+  PENDING_PAYMENT:
+    'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/30',
+  PAID:
+    'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-500/15 dark:text-blue-400 dark:border-blue-500/30',
+  SCHEDULED:
+    'bg-indigo-50 text-indigo-800 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/35',
+  CONFIRMED:
+    'bg-violet-50 text-violet-800 border-violet-200 dark:bg-violet-500/15 dark:text-violet-400 dark:border-violet-500/30',
+  PREPARING:
+    'bg-orange-50 text-orange-800 border-orange-200 dark:bg-orange-500/15 dark:text-orange-400 dark:border-orange-500/30',
+  OUT_FOR_DELIVERY:
+    'bg-cyan-50 text-cyan-800 border-cyan-200 dark:bg-cyan-500/15 dark:text-cyan-400 dark:border-cyan-500/30',
+  DELIVERED:
+    'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30',
+  CANCELLED:
+    'bg-red-50 text-red-800 border-red-200 dark:bg-red-500/15 dark:text-red-400 dark:border-red-500/30',
+  EXPIRED:
+    'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-600/20 dark:text-slate-400 dark:border-slate-600/40',
+  REFUNDED:
+    'bg-red-50 text-red-800 border-red-200 dark:bg-red-500/15 dark:text-red-400 dark:border-red-500/30',
   // Payment & Refund statuses (used in `/mshsuper` Payments tab and order tracking)
-  INITIATED: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-  PENDING: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
-  SUCCESSFUL: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-  COMPLETED: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-  FAILED: 'bg-red-500/15 text-red-400 border-red-500/30',
-  ABANDONED: 'bg-slate-600/20 text-slate-400 border-slate-600/40',
-  MISMATCH: 'bg-rose-500/20 text-rose-300 border-rose-500/45',
-  PARTIALLY_REFUNDED: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+  INITIATED:
+    'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/30',
+  PENDING:
+    'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-500/15 dark:text-sky-400 dark:border-sky-500/30',
+  SUCCESSFUL:
+    'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30',
+  COMPLETED:
+    'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30',
+  FAILED:
+    'bg-red-50 text-red-800 border-red-200 dark:bg-red-500/15 dark:text-red-400 dark:border-red-500/30',
+  ABANDONED:
+    'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-600/20 dark:text-slate-400 dark:border-slate-600/40',
+  MISMATCH:
+    'bg-rose-50 text-rose-800 border-rose-300 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/45',
+  PARTIALLY_REFUNDED:
+    'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/30',
 };
 
 /**
@@ -101,7 +121,7 @@ export function isAdminRefundableOrderStatus(status: string): boolean {
 export function getOrderStatusBadgeClass(status: string): string {
   return (
     STATUS_BADGE_MAP[status] ||
-    'bg-slate-700/50 text-slate-300 border-slate-600'
+    'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-700/50 dark:text-slate-300 dark:border-slate-600'
   );
 }
 

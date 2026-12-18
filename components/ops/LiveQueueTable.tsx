@@ -75,17 +75,18 @@ function formatAgeMinutes(ageMinutes: number | null | undefined): string {
 
 function getAgeToneClass(order: QueueOrder): string {
   if (order.viewOnly || order.status === "SCHEDULED") {
-    return "text-slate-400";
+    return "text-slate-500 dark:text-slate-400";
   }
   if (
     typeof order.ageMinutes !== "number" ||
     !Number.isFinite(order.ageMinutes)
   ) {
-    return "text-slate-400";
+    return "text-slate-500 dark:text-slate-400";
   }
-  if (order.ageMinutes >= 35) return "text-red-400 font-bold";
-  if (order.ageMinutes >= 20) return "text-amber-400 font-bold";
-  return "text-emerald-400 font-semibold";
+  if (order.ageMinutes >= 35) return "text-red-700 dark:text-red-400 font-bold";
+  if (order.ageMinutes >= 20)
+    return "text-amber-700 dark:text-amber-400 font-bold";
+  return "text-emerald-700 dark:text-emerald-400 font-semibold";
 }
 
 /**
@@ -124,11 +125,11 @@ export function LiveQueueTable({
   onUpdateStatus,
 }: LiveQueueTableProps) {
   return (
-    <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
+    <div className="rounded-2xl bg-white border border-slate-200 shadow-xs dark:bg-slate-900 dark:border-slate-800 overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
-          <thead className="border-b border-slate-800">
-            <tr className="text-[10px] uppercase tracking-wider text-slate-500">
+          <thead className="bg-slate-50 border-b border-slate-200 dark:bg-slate-950/60 dark:border-slate-800">
+            <tr className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
               <th className="px-4 py-3 font-semibold">Order / Mode</th>
               <th className="px-4 py-3 font-semibold">Items &amp; Notes</th>
               <th className="px-4 py-3 font-semibold">Status</th>
@@ -137,12 +138,12 @@ export function LiveQueueTable({
               <th className="px-4 py-3 font-semibold">Action</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/60">
+          <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60">
             {loading && orders.length === 0 ? (
               Array.from({ length: 4 }).map((_, idx) => (
                 <tr key={idx} className="animate-pulse">
                   <td colSpan={6} className="px-4 py-4">
-                    <div className="h-4 bg-slate-800 rounded w-full" />
+                    <div className="h-4 bg-slate-200 dark:bg-slate-800 rounded w-full" />
                   </td>
                 </tr>
               ))
@@ -150,7 +151,7 @@ export function LiveQueueTable({
               <tr>
                 <td
                   colSpan={6}
-                  className="px-4 py-12 text-center text-slate-500 italic"
+                  className="px-4 py-12 text-center text-slate-500 dark:text-slate-400 italic"
                 >
                   {hasError
                     ? "Unable to load orders. Click Retry above to try again."
@@ -174,8 +175,8 @@ export function LiveQueueTable({
                     onClick={() => onSelectOrder(order)}
                     className={`transition-colors cursor-pointer ${
                       isViewOnly
-                        ? "bg-slate-900/60 hover:bg-slate-800/40"
-                        : "hover:bg-slate-800/50"
+                        ? "bg-slate-50/70 hover:bg-slate-100/70 dark:bg-slate-900/60 dark:hover:bg-slate-800/40"
+                        : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
                     }`}
                   >
                     {/* Order Code + Delivery Mode + View-Only Badge */}
@@ -187,12 +188,12 @@ export function LiveQueueTable({
                           onSelectOrder(order);
                         }}
                         aria-label={`Inspect prep details for order ${order.code}`}
-                        className="font-mono font-bold text-amber-400 hover:text-amber-300 underline-offset-2 hover:underline text-left"
+                        className="font-mono font-bold text-amber-700 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 underline-offset-2 hover:underline text-left"
                       >
                         {order.code}
                       </button>
                       {order.customerName?.trim() && (
-                        <p className="text-[11px] font-semibold text-slate-200 mt-0.5 truncate max-w-[160px]">
+                        <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 mt-0.5 truncate max-w-[160px]">
                           {order.customerName.trim()}
                         </p>
                       )}
@@ -200,14 +201,14 @@ export function LiveQueueTable({
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                             isPreOrder
-                              ? "bg-indigo-500/15 text-indigo-300 border-indigo-500/35"
-                              : "bg-sky-500/15 text-sky-300 border-sky-500/35"
+                              ? "bg-indigo-50 text-indigo-800 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/35"
+                              : "bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/35"
                           }`}
                         >
                           {isPreOrder ? "PRE-ORDER" : "NOW"}
                         </span>
                         {isViewOnly && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/35">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/35">
                             <Lock className="w-2.5 h-2.5" aria-hidden="true" />
                             <span>Pre-Order (View Only)</span>
                           </span>
@@ -223,8 +224,8 @@ export function LiveQueueTable({
                         <ul className="space-y-1.5">
                           {items.map((item, idx) => (
                             <li key={`${item.presetId}-${idx}`}>
-                              <div className="text-white font-medium leading-snug">
-                                <span className="font-mono text-amber-300 font-bold mr-1">
+                              <div className="text-slate-900 dark:text-white font-medium leading-snug">
+                                <span className="font-mono text-amber-700 dark:text-amber-300 font-bold mr-1">
                                   {item.quantity}×
                                 </span>
                                 <span>{item.presetName}</span>
@@ -234,9 +235,9 @@ export function LiveQueueTable({
                                   {item.options.map((opt, optIdx) => (
                                     <span
                                       key={`${opt.groupId}-${opt.optionId}-${optIdx}`}
-                                      className="inline-flex items-center rounded-md bg-emerald-500/15 border border-emerald-500/35 px-1.5 py-0.5 text-[10px] font-bold text-emerald-200 leading-tight"
+                                      className="inline-flex items-center rounded-md bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-500/15 dark:border-emerald-500/35 dark:text-emerald-200 leading-tight"
                                     >
-                                      <span className="text-emerald-400/90 font-semibold mr-1">
+                                      <span className="text-emerald-700 dark:text-emerald-400/90 font-semibold mr-1">
                                         {opt.groupName}:
                                       </span>
                                       <span>{opt.optionName}</span>
@@ -245,14 +246,14 @@ export function LiveQueueTable({
                                 </div>
                               )}
                               {item.modifiers && item.modifiers.length > 0 && (
-                                <ul className="pl-3 mt-0.5 border-l border-amber-500/35 space-y-0.5">
+                                <ul className="pl-3 mt-0.5 border-l border-amber-400/70 dark:border-amber-500/35 space-y-0.5">
                                   {item.modifiers.map((mod, modIdx) => (
                                     <li
                                       key={`${mod.modifierId}-${modIdx}`}
-                                      className="text-[11px] text-slate-300 leading-tight"
+                                      className="text-[11px] text-slate-700 dark:text-slate-300 leading-tight"
                                     >
                                       + {mod.modifierName}{" "}
-                                      <span className="font-mono text-amber-300 font-semibold">
+                                      <span className="font-mono text-amber-700 dark:text-amber-300 font-semibold">
                                         × {mod.quantity}
                                       </span>
                                     </li>
@@ -267,10 +268,10 @@ export function LiveQueueTable({
                       {noteText && (
                         <div
                           title={noteText}
-                          className="mt-2 inline-flex items-start gap-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25 px-2 py-1 text-[11px] text-amber-200 max-w-full"
+                          className="mt-2 inline-flex items-start gap-1.5 rounded-lg bg-amber-50 border border-amber-200 px-2 py-1 text-[11px] text-amber-900 dark:bg-amber-500/10 dark:border-amber-500/25 dark:text-amber-200 max-w-full"
                         >
                           <MessageSquareText
-                            className="w-3 h-3 text-amber-400 shrink-0 mt-0.5"
+                            className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
                             aria-hidden="true"
                           />
                           <span className="line-clamp-2 break-words">
@@ -302,7 +303,7 @@ export function LiveQueueTable({
                         <span>{formatAgeMinutes(order.ageMinutes)}</span>
                       </div>
                       {order.scheduledFor && (
-                        <div className="text-[10px] text-indigo-300 mt-1">
+                        <div className="text-[10px] text-indigo-700 dark:text-indigo-300 mt-1">
                           For:{" "}
                           {formatInKitchenTimezone(
                             order.scheduledFor,
@@ -313,7 +314,7 @@ export function LiveQueueTable({
                     </td>
 
                     {/* Items Subtotal */}
-                    <td className="px-4 py-3.5 font-bold text-white whitespace-nowrap align-top">
+                    <td className="px-4 py-3.5 font-bold text-slate-900 dark:text-white whitespace-nowrap align-top">
                       {formatOrderSubtotal(order)}
                     </td>
 
@@ -328,7 +329,7 @@ export function LiveQueueTable({
                           disabled
                           aria-disabled="true"
                           title="Pre-order is view-only until kitchen opening"
-                          className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed opacity-70"
+                          className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-500 border border-slate-200 dark:bg-slate-800 dark:text-slate-500 dark:border-slate-700 cursor-not-allowed opacity-70"
                         >
                           <Lock className="w-3 h-3" aria-hidden="true" />
                           <span>View Only</span>
@@ -339,7 +340,7 @@ export function LiveQueueTable({
                           disabled={isUpdating}
                           aria-label={`${transitionLabel} for order ${order.code}`}
                           onClick={() => onUpdateStatus(order.id, nextStatus)}
-                          className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/25 hover:bg-amber-500/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/25 dark:hover:bg-amber-500/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                         >
                           {isUpdating && (
                             <Loader2
@@ -352,11 +353,11 @@ export function LiveQueueTable({
                           </span>
                         </button>
                       ) : order.status === "PREPARING" ? (
-                        <span className="inline-flex items-center text-[11px] font-medium px-2.5 py-1 rounded-lg bg-slate-800/80 text-slate-300 border border-slate-700/80 whitespace-nowrap">
+                        <span className="inline-flex items-center text-[11px] font-medium px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800/80 dark:text-slate-300 dark:border-slate-700/80 whitespace-nowrap">
                           Ready for rider pickup
                         </span>
                       ) : (
-                        <span className="text-[11px] text-slate-600 italic">
+                        <span className="text-[11px] text-slate-500 dark:text-slate-500 italic">
                           No action
                         </span>
                       )}

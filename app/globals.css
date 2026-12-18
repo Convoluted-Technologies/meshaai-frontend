@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Scoped dark mode variant strictly for Admin (/mshsuper) and Kitchen OPS (/ops) portals */
+@custom-variant dark (&:where([data-portal-theme="dark"], [data-portal-theme="dark"] *));
+
 @theme inline {
   --font-sans: var(--font-jakarta);
 }
@@ -153,6 +156,27 @@ body {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #dc2626;
+}
+
+/* Portal-scoped color-scheme & dark scrollbars */
+[data-portal-theme="light"] {
+  color-scheme: light;
+}
+[data-portal-theme="dark"] {
+  color-scheme: dark;
+}
+[data-portal-theme="dark"] ::-webkit-scrollbar-track,
+[data-portal-theme="dark"]::-webkit-scrollbar-track {
+  background: #020617;
+}
+[data-portal-theme="dark"] ::-webkit-scrollbar-thumb,
+[data-portal-theme="dark"]::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 3px;
+}
+[data-portal-theme="dark"] ::-webkit-scrollbar-thumb:hover,
+[data-portal-theme="dark"]::-webkit-scrollbar-thumb:hover {
+  background: #475569;
 }
 
 /* Modal Animations */
