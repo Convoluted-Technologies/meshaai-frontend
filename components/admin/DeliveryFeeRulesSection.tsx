@@ -477,18 +477,18 @@ export function DeliveryFeeRulesSection({
   return (
     <section
       aria-labelledby="delivery-fee-rules-heading"
-      className="space-y-5 pt-8 border-t border-slate-800/80"
+      className="space-y-5 pt-8 border-t border-slate-200 dark:border-slate-800/80"
     >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2
             id="delivery-fee-rules-heading"
-            className="text-xl font-black text-white"
+            className="text-xl font-black text-slate-900 dark:text-white"
           >
             Delivery Fee Rules
           </h2>
-          <p className="text-sm text-slate-400 mt-1">
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             {rules.length} rule{rules.length !== 1 ? "s" : ""} configured ·{" "}
             {activeCount} active · {globalCount} global
           </p>
@@ -503,7 +503,7 @@ export function DeliveryFeeRulesSection({
             }}
             disabled={loading}
             aria-label="Refresh delivery fee rules"
-            className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 text-sm font-bold rounded-xl border border-slate-700 transition-colors inline-flex items-center gap-2"
+            className="px-3.5 py-2.5 bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 text-sm font-bold rounded-xl border border-slate-200 dark:border-slate-700 shadow-xs dark:shadow-none transition-colors inline-flex items-center gap-2"
           >
             <RefreshCw
               className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}
@@ -539,7 +539,7 @@ export function DeliveryFeeRulesSection({
               id="fee-rules-kitchen-filter"
               value={kitchenFilter}
               onChange={(e) => setKitchenFilter(e.target.value)}
-              className="text-xs bg-slate-900 border border-slate-700 focus:border-amber-500 rounded-xl px-3.5 py-2 text-slate-200 outline-none"
+              className="text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl px-3.5 py-2 text-slate-900 dark:text-slate-200 outline-none"
             >
               <option value="ALL">All Scopes ({rules.length})</option>
               <option value="GLOBAL">
@@ -575,7 +575,7 @@ export function DeliveryFeeRulesSection({
                 className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
                   typeFilter === id
                     ? "bg-amber-500 text-slate-950"
-                    : "bg-slate-900 text-slate-400 border border-slate-800 hover:bg-slate-800 hover:text-slate-200"
+                    : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 hover:text-slate-900 dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                 }`}
               >
                 {label}
@@ -594,11 +594,11 @@ export function DeliveryFeeRulesSection({
         <div
           role="alert"
           aria-live="polite"
-          className="flex items-start justify-between gap-3 rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-xs text-red-300"
+          className="flex items-start justify-between gap-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 px-4 py-3 text-xs text-red-800 dark:text-red-300"
         >
           <div className="flex items-start gap-2.5">
             <AlertCircle
-              className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
+              className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5"
               aria-hidden="true"
             />
             <span className="leading-relaxed">{bannerError}</span>
@@ -608,7 +608,7 @@ export function DeliveryFeeRulesSection({
               type="button"
               onClick={() => setActionError(null)}
               aria-label="Dismiss delivery fee rule error"
-              className="text-red-300 hover:text-white p-0.5 rounded transition-colors shrink-0"
+              className="text-red-700 hover:text-red-900 dark:text-red-300 dark:hover:text-white p-0.5 rounded transition-colors shrink-0"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -616,7 +616,7 @@ export function DeliveryFeeRulesSection({
             <button
               type="button"
               onClick={() => void fetchRules()}
-              className="px-3 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 font-bold transition-colors shrink-0"
+              className="px-3 py-1 rounded-lg bg-red-100 hover:bg-red-200 text-red-800 dark:bg-red-500/20 dark:hover:bg-red-500/30 dark:text-red-200 font-bold transition-colors shrink-0"
             >
               Retry
             </button>
@@ -625,10 +625,10 @@ export function DeliveryFeeRulesSection({
       )}
 
       {/* Table */}
-      <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs dark:shadow-none overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-800">
+            <thead className="bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800">
               <tr className="text-[10px] uppercase tracking-wider text-slate-500">
                 <th className="px-4 py-3 font-semibold">Rule</th>
                 <th className="px-4 py-3 font-semibold">Type</th>
@@ -639,12 +639,12 @@ export function DeliveryFeeRulesSection({
                 <th className="px-4 py-3 font-semibold">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60">
               {loading && rules.length === 0 ? (
                 Array.from({ length: 3 }).map((_, idx) => (
                   <tr key={idx} className="animate-pulse">
                     <td className="px-4 py-3.5" colSpan={7}>
-                      <div className="h-4 bg-slate-800 rounded w-full" />
+                      <div className="h-4 bg-slate-200 dark:bg-slate-800 rounded w-full" />
                     </td>
                   </tr>
                 ))
@@ -673,15 +673,17 @@ export function DeliveryFeeRulesSection({
                   return (
                     <tr
                       key={rule.id}
-                      className={`hover:bg-slate-800/40 transition-colors ${
+                      className={`hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${
                         !rule.active ? "opacity-70" : ""
                       }`}
                     >
                       {/* Rule Name + Priority */}
                       <td className="px-4 py-3">
-                        <div className="font-bold text-white">{rule.name}</div>
-                        <div className="mt-1 inline-flex items-center gap-1.5 text-[10px] text-slate-400 font-mono">
-                          <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-amber-300 font-bold">
+                        <div className="font-bold text-slate-900 dark:text-white">
+                          {rule.name}
+                        </div>
+                        <div className="mt-1 inline-flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                          <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 dark:bg-slate-800 dark:border-slate-700 dark:text-amber-300 font-bold">
                             P{rule.priority}
                           </span>
                           <span>#{rule.id}</span>
@@ -691,12 +693,12 @@ export function DeliveryFeeRulesSection({
                       {/* Rule Type */}
                       <td className="px-4 py-3 whitespace-nowrap">
                         {isDistanceBand ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full border bg-sky-500/15 text-sky-400 border-sky-500/30">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full border bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-500/15 dark:text-sky-400 dark:border-sky-500/30">
                             <Route className="w-3 h-3" aria-hidden="true" />
                             <span>DISTANCE BAND</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full border bg-emerald-500/15 text-emerald-400 border-emerald-500/30">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full border bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30">
                             <Clock className="w-3 h-3" aria-hidden="true" />
                             <span>FREE WINDOW</span>
                           </span>
@@ -707,13 +709,13 @@ export function DeliveryFeeRulesSection({
                       <td className="px-4 py-3 whitespace-nowrap">
                         {rule.kitchenId === null ||
                         rule.kitchenId === undefined ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-violet-50 text-violet-800 border border-violet-200 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/30">
                             <Globe className="w-3 h-3" aria-hidden="true" />
                             <span>All Kitchens</span>
                           </span>
                         ) : scopedKitchen ? (
                           <div>
-                            <div className="font-semibold text-slate-200">
+                            <div className="font-semibold text-slate-800 dark:text-slate-200">
                               {scopedKitchen.name}
                             </div>
                             {scopedKitchen.code && (
@@ -723,14 +725,14 @@ export function DeliveryFeeRulesSection({
                             )}
                           </div>
                         ) : (
-                          <span className="font-mono text-slate-300">
+                          <span className="font-mono text-slate-700 dark:text-slate-300">
                             Kitchen #{rule.kitchenId}
                           </span>
                         )}
                       </td>
 
                       {/* Distance Band or Promotional UTC Window */}
-                      <td className="px-4 py-3 text-slate-300 whitespace-nowrap font-mono text-[11px]">
+                      <td className="px-4 py-3 text-slate-700 dark:text-slate-300 whitespace-nowrap font-mono text-[11px]">
                         {isDistanceBand ? (
                           <span>
                             {rule.minDistanceKm ?? 0} –{" "}
@@ -749,11 +751,11 @@ export function DeliveryFeeRulesSection({
                       {/* Fee Amount */}
                       <td className="px-4 py-3 whitespace-nowrap">
                         {!isDistanceBand || (rule.amountMinor ?? 0) === 0 ? (
-                          <span className="font-bold text-emerald-400">
+                          <span className="font-bold text-emerald-700 dark:text-emerald-400">
                             Free ({formatMinorCurrency(0, rule.currency)})
                           </span>
                         ) : (
-                          <span className="font-bold text-white">
+                          <span className="font-bold text-slate-900 dark:text-white">
                             {formatMinorCurrency(
                               rule.amountMinor,
                               rule.currency
@@ -780,8 +782,8 @@ export function DeliveryFeeRulesSection({
                           }
                           className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                             rule.active
-                              ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/35 hover:bg-emerald-500/25"
-                              : "bg-slate-800 text-slate-400 border-slate-700 hover:bg-slate-700 hover:text-slate-200"
+                              ? "bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/35 dark:hover:bg-emerald-500/25"
+                              : "bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200 hover:text-slate-900 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200"
                           }`}
                         >
                           {isToggling ? (
@@ -814,7 +816,7 @@ export function DeliveryFeeRulesSection({
                                 rule,
                               });
                             }}
-                            className="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-blue-500/10 text-blue-400 border border-blue-500/25 hover:bg-blue-500/20 transition-colors"
+                            className="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/25 dark:hover:bg-blue-500/20 transition-colors"
                           >
                             Edit
                           </button>
@@ -830,7 +832,7 @@ export function DeliveryFeeRulesSection({
                               setDeactivateError(null);
                               setDeactivateTarget(rule);
                             }}
-                            className="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-red-500/10 text-red-400 border border-red-500/25 hover:bg-red-500/20 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-red-500/10 transition-colors"
+                            className="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 disabled:hover:bg-red-50 dark:bg-red-500/10 dark:text-red-400 dark:border-red-500/25 dark:hover:bg-red-500/20 disabled:opacity-40 disabled:cursor-not-allowed dark:disabled:hover:bg-red-500/10 transition-colors"
                           >
                             Deactivate
                           </button>
@@ -872,7 +874,7 @@ export function DeliveryFeeRulesSection({
       {/* Deactivate Confirmation Modal */}
       {deactivateTarget !== null && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/45 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => {
             if (!deactivating) {
               setDeactivateTarget(null);
@@ -887,18 +889,18 @@ export function DeliveryFeeRulesSection({
             aria-modal="true"
             aria-labelledby="deactivate-fee-rule-title"
             onClick={(e) => e.stopPropagation()}
-            className="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-sm shadow-2xl space-y-5 outline-none"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-6 w-full max-w-sm shadow-2xl space-y-5 outline-none"
           >
             <div>
               <h3
                 id="deactivate-fee-rule-title"
-                className="font-black text-white text-lg"
+                className="font-black text-slate-900 dark:text-white text-lg"
               >
                 Deactivate Fee Rule?
               </h3>
-              <p className="text-sm text-slate-400 mt-2">
+              <p className="text-sm text-slate-600 dark:text-slate-400 mt-2">
                 Deactivating{" "}
-                <span className="font-semibold text-white">
+                <span className="font-semibold text-slate-900 dark:text-white">
                   {deactivateTarget.name}
                 </span>{" "}
                 removes it from live delivery fee calculations. You can
@@ -909,10 +911,10 @@ export function DeliveryFeeRulesSection({
             {deactivateError && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-xl bg-red-500/10 border border-red-500/30 px-3.5 py-2.5 text-xs text-red-300"
+                className="flex items-start gap-2.5 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 px-3.5 py-2.5 text-xs text-red-800 dark:text-red-300"
               >
                 <AlertCircle
-                  className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
+                  className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5"
                   aria-hidden="true"
                 />
                 <span>{deactivateError}</span>
@@ -927,7 +929,7 @@ export function DeliveryFeeRulesSection({
                   setDeactivateTarget(null);
                   setDeactivateError(null);
                 }}
-                className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 font-bold text-sm rounded-xl border border-slate-700 transition-colors"
+                className="flex-1 py-3 bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 font-bold text-sm rounded-xl border border-slate-200 dark:border-slate-700 transition-colors"
               >
                 Cancel
               </button>
@@ -935,7 +937,7 @@ export function DeliveryFeeRulesSection({
                 type="button"
                 disabled={deactivating}
                 onClick={() => void handleConfirmDeactivate()}
-                className="flex-1 py-3 bg-red-500 hover:bg-red-400 disabled:opacity-60 text-white font-black text-sm rounded-xl shadow-lg shadow-red-500/25 transition-all inline-flex items-center justify-center gap-2"
+                className="flex-1 py-3 bg-red-600 hover:bg-red-500 disabled:opacity-60 text-white font-black text-sm rounded-xl shadow-lg shadow-red-600/20 dark:shadow-red-500/25 transition-all inline-flex items-center justify-center gap-2"
               >
                 {deactivating && (
                   <Loader2

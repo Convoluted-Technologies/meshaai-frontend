@@ -391,11 +391,11 @@ export function ExchangeRatesSection() {
       {successMsg && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-xl bg-emerald-500/10 border border-emerald-500/35 px-4 py-3 text-xs text-emerald-200"
+          className="flex items-center justify-between gap-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/35 px-4 py-3 text-xs text-emerald-800 dark:text-emerald-200"
         >
           <div className="flex items-center gap-2">
             <CheckCircle2
-              className="w-4 h-4 text-emerald-400 shrink-0"
+              className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
               aria-hidden="true"
             />
             <span>{successMsg}</span>
@@ -403,7 +403,7 @@ export function ExchangeRatesSection() {
           <button
             type="button"
             onClick={() => setSuccessMsg(null)}
-            className="text-emerald-300 hover:text-white font-bold shrink-0"
+            className="text-emerald-700 hover:text-emerald-950 dark:text-emerald-300 dark:hover:text-white font-bold shrink-0"
           >
             Dismiss
           </button>
@@ -413,11 +413,11 @@ export function ExchangeRatesSection() {
       {actionError && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 rounded-xl bg-red-500/10 border border-red-500/35 px-4 py-3 text-xs text-red-200"
+          className="flex items-center justify-between gap-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/35 px-4 py-3 text-xs text-red-800 dark:text-red-200"
         >
           <div className="flex items-center gap-2">
             <AlertCircle
-              className="w-4 h-4 text-red-400 shrink-0"
+              className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0"
               aria-hidden="true"
             />
             <span>{actionError}</span>
@@ -425,7 +425,7 @@ export function ExchangeRatesSection() {
           <button
             type="button"
             onClick={() => setActionError(null)}
-            className="text-red-300 hover:text-white font-bold shrink-0"
+            className="text-red-700 hover:text-red-950 dark:text-red-300 dark:hover:text-white font-bold shrink-0"
           >
             Dismiss
           </button>
@@ -433,17 +433,17 @@ export function ExchangeRatesSection() {
       )}
 
       {/* Add / Update Currency Rate Card */}
-      <div className="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4">
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-bold text-white flex items-center gap-2">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <ArrowLeftRight
-                className="w-4 h-4 text-amber-400"
+                className="w-4 h-4 text-amber-600 dark:text-amber-400"
                 aria-hidden="true"
               />
               <span>Set or Update Exchange Rate</span>
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
               Rates convert base NGN prices to storefront currencies (1 NGN = rate × quote). Saving immediately evicts the backend pricing cache.
             </p>
           </div>
@@ -451,7 +451,7 @@ export function ExchangeRatesSection() {
             type="button"
             onClick={() => void fetchRates()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 text-xs font-bold border border-slate-700 self-start sm:self-auto transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-700 text-xs font-bold border border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 self-start sm:self-auto transition-colors"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
@@ -476,7 +476,7 @@ export function ExchangeRatesSection() {
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                   selected
                     ? "bg-amber-500 text-slate-950 border-amber-500"
-                    : "bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600"
+                    : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-100 dark:bg-slate-950 dark:text-slate-300 dark:border-slate-800 dark:hover:border-slate-600 dark:hover:bg-slate-900"
                 }`}
               >
                 {c.code}
@@ -492,7 +492,7 @@ export function ExchangeRatesSection() {
           <div className="space-y-1">
             <label
               htmlFor="fx-currency-code"
-              className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block"
+              className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 block"
             >
               Quote Currency (ISO-4217) *
             </label>
@@ -507,14 +507,14 @@ export function ExchangeRatesSection() {
                 setFormCurrency(e.target.value.replace(/[^a-zA-Z]/g, "").toUpperCase());
                 setActionError(null);
               }}
-              className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-500 px-3.5 py-2.5 text-sm font-mono uppercase text-white outline-none transition-colors"
+              className="w-full rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 px-3.5 py-2.5 text-sm font-mono uppercase text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none transition-colors"
             />
           </div>
 
           <div className="space-y-1">
             <label
               htmlFor="fx-ngn-per-unit"
-              className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block"
+              className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 block"
             >
               Helper: ₦ per 1 {normalizedFormCurrency || "Unit"}
             </label>
@@ -526,14 +526,14 @@ export function ExchangeRatesSection() {
               placeholder="e.g. 1550"
               value={formNgnPerUnit}
               onChange={(e) => handleFormNgnPerUnitChange(e.target.value)}
-              className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-500 px-3.5 py-2.5 text-sm font-mono text-white outline-none transition-colors"
+              className="w-full rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 px-3.5 py-2.5 text-sm font-mono text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none transition-colors"
             />
           </div>
 
           <div className="space-y-1">
             <label
               htmlFor="fx-rate-multiplier"
-              className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block"
+              className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 block"
             >
               Rate Multiplier (1 NGN =) *
             </label>
@@ -545,7 +545,7 @@ export function ExchangeRatesSection() {
               placeholder="e.g. 0.00065000"
               value={formRate}
               onChange={(e) => handleFormRateChange(e.target.value)}
-              className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-500 px-3.5 py-2.5 text-sm font-mono text-white outline-none transition-colors"
+              className="w-full rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 px-3.5 py-2.5 text-sm font-mono text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none transition-colors"
             />
           </div>
 
@@ -564,16 +564,16 @@ export function ExchangeRatesSection() {
         </form>
 
         {hasValidFormPreview && (
-          <div className="rounded-xl bg-slate-950/80 border border-slate-800 px-3.5 py-2.5 text-xs text-slate-300 flex flex-wrap items-center gap-x-6 gap-y-1">
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-300 flex flex-wrap items-center gap-x-6 gap-y-1">
             <span>
               Preview:{" "}
-              <strong className="text-amber-400 font-mono">
+              <strong className="text-amber-700 dark:text-amber-400 font-mono">
                 1 {normalizedFormCurrency} ≈ {formatInverseNgn(parsedFormRate)}
               </strong>
             </span>
             <span>
               ₦1,000 meal ≈{" "}
-              <strong className="text-white font-mono">
+              <strong className="text-slate-900 dark:text-white font-mono">
                 {formatThousandPreview(parsedFormRate, normalizedFormCurrency)}
               </strong>
             </span>
@@ -582,18 +582,18 @@ export function ExchangeRatesSection() {
       </div>
 
       {/* Exchange Rates Table */}
-      <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
         {error ? (
           <div className="p-8 text-center space-y-3">
             <AlertCircle
-              className="w-7 h-7 text-red-400 mx-auto"
+              className="w-7 h-7 text-red-600 dark:text-red-400 mx-auto"
               aria-hidden="true"
             />
-            <p className="text-sm font-semibold text-red-200">{error}</p>
+            <p className="text-sm font-semibold text-red-800 dark:text-red-200">{error}</p>
             <button
               type="button"
               onClick={() => void fetchRates()}
-              className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700"
+              className="px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold border border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 transition-colors"
             >
               Try Again
             </button>
@@ -601,7 +601,7 @@ export function ExchangeRatesSection() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-800">
+              <thead className="bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800">
                 <tr className="text-[10px] uppercase tracking-wider text-slate-500">
                   <th className="px-4 py-3 font-semibold">Pair</th>
                   <th className="px-4 py-3 font-semibold">
@@ -614,12 +614,12 @@ export function ExchangeRatesSection() {
                   <th className="px-4 py-3 font-semibold text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60">
                 {loading && rates.length === 0 ? (
                   [1, 2, 3, 4].map((idx) => (
                     <tr key={idx}>
                       <td colSpan={7} className="px-4 py-4">
-                        <div className="h-5 rounded bg-slate-800/70 animate-pulse" />
+                        <div className="h-5 rounded bg-slate-200 dark:bg-slate-800/70 animate-pulse" />
                       </td>
                     </tr>
                   ))
@@ -642,22 +642,22 @@ export function ExchangeRatesSection() {
                     return (
                       <tr
                         key={row.id || `${row.baseCurrency}-${row.quoteCurrency}`}
-                        className="hover:bg-slate-800/40 transition-colors"
+                        className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
                       >
                         <td className="px-4 py-3.5 whitespace-nowrap">
                           <div className="flex items-center gap-2">
-                            <span className="font-mono font-bold text-white">
+                            <span className="font-mono font-bold text-slate-900 dark:text-white">
                               {row.baseCurrency} → {row.quoteCurrency}
                             </span>
                             {isBase && (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
                                 Base
                               </span>
                             )}
                           </div>
                         </td>
 
-                        <td className="px-4 py-3.5 font-mono text-amber-400 font-bold">
+                        <td className="px-4 py-3.5 font-mono text-amber-700 dark:text-amber-400 font-bold">
                           {isEditing ? (
                             <div className="flex flex-col gap-1.5 min-w-[190px]">
                               <input
@@ -669,9 +669,9 @@ export function ExchangeRatesSection() {
                                   handleEditRateChange(e.target.value)
                                 }
                                 disabled={isSavingRow}
-                                className="w-full rounded-lg bg-slate-950 border border-amber-500/60 px-2.5 py-1.5 text-xs font-mono text-white outline-none"
+                                className="w-full rounded-lg bg-white dark:bg-slate-950 border border-amber-500/80 dark:border-amber-500/60 px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:text-white outline-none"
                               />
-                              <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                              <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400">
                                 <span>₦ / 1 {row.quoteCurrency}:</span>
                                 <input
                                   type="number"
@@ -683,7 +683,7 @@ export function ExchangeRatesSection() {
                                     handleEditNgnPerUnitChange(e.target.value)
                                   }
                                   disabled={isSavingRow}
-                                  className="w-24 rounded-md bg-slate-950 border border-slate-700 px-2 py-1 text-[11px] font-mono text-slate-200 outline-none"
+                                  className="w-24 rounded-md bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-2 py-1 text-[11px] font-mono text-slate-900 dark:text-slate-200 outline-none"
                                 />
                               </div>
                             </div>
@@ -692,7 +692,7 @@ export function ExchangeRatesSection() {
                           )}
                         </td>
 
-                        <td className="px-4 py-3.5 font-mono text-slate-200 whitespace-nowrap">
+                        <td className="px-4 py-3.5 font-mono text-slate-800 dark:text-slate-200 whitespace-nowrap">
                           {isEditing &&
                           Number.isFinite(previewEditNum) &&
                           previewEditNum > 0
@@ -700,7 +700,7 @@ export function ExchangeRatesSection() {
                             : formatInverseNgn(row.rate)}
                         </td>
 
-                        <td className="px-4 py-3.5 font-mono text-slate-300 whitespace-nowrap">
+                        <td className="px-4 py-3.5 font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap">
                           {isEditing &&
                           Number.isFinite(previewEditNum) &&
                           previewEditNum > 0
@@ -714,11 +714,11 @@ export function ExchangeRatesSection() {
                               )}
                         </td>
 
-                        <td className="px-4 py-3.5 text-slate-400 font-mono text-[11px]">
+                        <td className="px-4 py-3.5 text-slate-600 dark:text-slate-400 font-mono text-[11px]">
                           {row.updatedBy}
                         </td>
 
-                        <td className="px-4 py-3.5 text-slate-400 whitespace-nowrap">
+                        <td className="px-4 py-3.5 text-slate-600 dark:text-slate-400 whitespace-nowrap">
                           {formatTimestamp(row.updatedAt)}
                         </td>
 
@@ -755,7 +755,7 @@ export function ExchangeRatesSection() {
                                 type="button"
                                 disabled={isSavingRow}
                                 onClick={cancelInlineEdit}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-300 font-bold text-[11px] border border-slate-700 transition-colors"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 disabled:opacity-50 text-slate-700 font-bold text-[11px] border border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:border-slate-700 transition-colors"
                               >
                                 <X className="w-3 h-3" aria-hidden="true" />
                                 <span>Cancel</span>
@@ -765,7 +765,7 @@ export function ExchangeRatesSection() {
                             <button
                               type="button"
                               onClick={() => startInlineEdit(row)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[11px] border border-slate-700 transition-colors"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] border border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 transition-colors"
                             >
                               <Pencil className="w-3 h-3" aria-hidden="true" />
                               <span>Edit</span>

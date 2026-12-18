@@ -347,7 +347,7 @@ export function DeliveryFeeRuleDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex justify-end"
+      className="fixed inset-0 z-50 bg-slate-900/45 dark:bg-black/70 backdrop-blur-sm flex justify-end"
       onClick={() => {
         if (!saving) onClose();
       }}
@@ -359,20 +359,20 @@ export function DeliveryFeeRuleDrawer({
         aria-modal="true"
         aria-labelledby="fee-rule-drawer-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-slate-900 border-l border-slate-800 h-full overflow-y-auto p-6 space-y-6 outline-none"
+        className="w-full max-w-lg bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl h-full overflow-y-auto p-6 space-y-6 outline-none"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2
               id="fee-rule-drawer-title"
-              className="font-black text-white text-lg"
+              className="font-black text-slate-900 dark:text-white text-lg"
             >
               {mode === "edit"
                 ? "Edit Delivery Fee Rule"
                 : "Add Delivery Fee Rule"}
             </h2>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
               Configure distance pricing tiers or promotional free-delivery windows.
             </p>
           </div>
@@ -381,7 +381,7 @@ export function DeliveryFeeRuleDrawer({
             disabled={saving}
             onClick={onClose}
             aria-label="Close delivery fee rule drawer"
-            className="text-slate-400 hover:text-white disabled:opacity-40 p-1.5 rounded-lg hover:bg-slate-800 transition-colors"
+            className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white disabled:opacity-40 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -392,10 +392,10 @@ export function DeliveryFeeRuleDrawer({
           <div
             role="alert"
             aria-live="polite"
-            className="flex items-start gap-2.5 rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-xs text-red-300"
+            className="flex items-start gap-2.5 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 px-4 py-3 text-xs text-red-800 dark:text-red-300"
           >
             <AlertCircle
-              className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
+              className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5"
               aria-hidden="true"
             />
             <span className="leading-relaxed">{displayError}</span>
@@ -407,7 +407,7 @@ export function DeliveryFeeRuleDrawer({
           <div>
             <label
               htmlFor="fee-rule-name"
-              className="text-xs text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
+              className="text-xs text-slate-600 dark:text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
             >
               Rule Name *
             </label>
@@ -422,7 +422,7 @@ export function DeliveryFeeRuleDrawer({
                   : "e.g. Sunday Lunch Free Delivery"
               }
               required
-              className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-4 py-2.5 text-slate-100 outline-none"
+              className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl px-4 py-2.5 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none"
             />
           </div>
 
@@ -431,7 +431,7 @@ export function DeliveryFeeRuleDrawer({
             <div>
               <label
                 htmlFor="fee-rule-type"
-                className="text-xs text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
+                className="text-xs text-slate-600 dark:text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
               >
                 Rule Type *
               </label>
@@ -441,7 +441,7 @@ export function DeliveryFeeRuleDrawer({
                 onChange={(e) =>
                   handleRuleTypeChange(e.target.value as DeliveryFeeRuleType)
                 }
-                className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-slate-100 outline-none"
+                className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-slate-900 dark:text-slate-100 outline-none"
               >
                 <option value="DISTANCE_BAND">Distance Band</option>
                 <option value="FREE_WINDOW">Free Delivery Window</option>
@@ -451,7 +451,7 @@ export function DeliveryFeeRuleDrawer({
             <div>
               <label
                 htmlFor="fee-rule-kitchen"
-                className="text-xs text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
+                className="text-xs text-slate-600 dark:text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
               >
                 Kitchen Scope
               </label>
@@ -459,7 +459,7 @@ export function DeliveryFeeRuleDrawer({
                 id="fee-rule-kitchen"
                 value={form.kitchenId}
                 onChange={(e) => updateField("kitchenId", e.target.value)}
-                className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-slate-100 outline-none"
+                className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-slate-900 dark:text-slate-100 outline-none"
               >
                 <option value="">All Kitchens (Global)</option>
                 {kitchens.map((k) => (
@@ -483,7 +483,7 @@ export function DeliveryFeeRuleDrawer({
             <div>
               <label
                 htmlFor="fee-rule-priority"
-                className="text-xs text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
+                className="text-xs text-slate-600 dark:text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
               >
                 Priority *
               </label>
@@ -498,7 +498,7 @@ export function DeliveryFeeRuleDrawer({
                   updateField("priority", e.target.value);
                 }}
                 required
-                className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-4 py-2.5 text-slate-100 outline-none font-mono"
+                className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl px-4 py-2.5 text-slate-900 dark:text-slate-100 outline-none font-mono"
               />
               <p className="text-[11px] text-slate-500 mt-1">
                 Higher integer takes precedence.
@@ -508,7 +508,7 @@ export function DeliveryFeeRuleDrawer({
             <div>
               <label
                 htmlFor="fee-rule-currency"
-                className="text-xs text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
+                className="text-xs text-slate-600 dark:text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
               >
                 Currency (ISO-4217) *
               </label>
@@ -522,7 +522,7 @@ export function DeliveryFeeRuleDrawer({
                 }
                 placeholder="NGN"
                 required
-                className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-4 py-2.5 text-slate-100 outline-none font-mono uppercase"
+                className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl px-4 py-2.5 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none font-mono uppercase"
               />
               <p className="text-[11px] text-slate-500 mt-1">
                 3-letter code (e.g. NGN, GBP, USD).
@@ -532,8 +532,8 @@ export function DeliveryFeeRuleDrawer({
 
           {/* Strategy-Specific Fields */}
           {form.ruleType === "DISTANCE_BAND" ? (
-            <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-4 space-y-4">
-              <div className="flex items-center gap-2 text-xs font-bold text-amber-400">
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 p-4 space-y-4">
+              <div className="flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-400">
                 <Route className="w-4 h-4" aria-hidden="true" />
                 <span>Distance Band Configuration</span>
               </div>
@@ -542,7 +542,7 @@ export function DeliveryFeeRuleDrawer({
                 <div>
                   <label
                     htmlFor="fee-rule-min-km"
-                    className="text-xs text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
+                    className="text-xs text-slate-600 dark:text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
                   >
                     Min Distance (km) *
                   </label>
@@ -555,13 +555,13 @@ export function DeliveryFeeRuleDrawer({
                     onChange={(e) => updateField("minDistanceKm", e.target.value)}
                     placeholder="0.0"
                     required
-                    className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-4 py-2.5 text-slate-100 outline-none font-mono"
+                    className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl px-4 py-2.5 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none font-mono"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="fee-rule-max-km"
-                    className="text-xs text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
+                    className="text-xs text-slate-600 dark:text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
                   >
                     Max Distance (km) *
                   </label>
@@ -574,7 +574,7 @@ export function DeliveryFeeRuleDrawer({
                     onChange={(e) => updateField("maxDistanceKm", e.target.value)}
                     placeholder="3.0"
                     required
-                    className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-4 py-2.5 text-slate-100 outline-none font-mono"
+                    className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl px-4 py-2.5 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none font-mono"
                   />
                 </div>
               </div>
@@ -582,7 +582,7 @@ export function DeliveryFeeRuleDrawer({
               <div>
                 <label
                   htmlFor="fee-rule-amount-major"
-                  className="text-xs text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
+                  className="text-xs text-slate-600 dark:text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
                 >
                   Delivery Fee ({form.currency.trim().toUpperCase() || "NGN"}) *
                 </label>
@@ -595,7 +595,7 @@ export function DeliveryFeeRuleDrawer({
                   onChange={(e) => updateField("amountMajor", e.target.value)}
                   placeholder="500"
                   required
-                  className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-4 py-2.5 text-slate-100 outline-none font-mono"
+                  className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl px-4 py-2.5 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none font-mono"
                 />
                 <p className="text-[11px] text-slate-500 mt-1">
                   Enter major units (e.g. <span className="font-mono">500</span>{" "}
@@ -604,7 +604,7 @@ export function DeliveryFeeRuleDrawer({
                     <>
                       {" "}
                       Submits as{" "}
-                      <span className="font-mono text-slate-300">
+                      <span className="font-mono text-slate-800 dark:text-slate-300">
                         {previewMinor.toLocaleString()}
                       </span>{" "}
                       minor units.
@@ -614,8 +614,8 @@ export function DeliveryFeeRuleDrawer({
               </div>
             </div>
           ) : (
-            <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-4 space-y-4">
-              <div className="flex items-center gap-2 text-xs font-bold text-emerald-400">
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 p-4 space-y-4">
+              <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-400">
                 <Clock className="w-4 h-4" aria-hidden="true" />
                 <span>Promotional Free Delivery Window (UTC)</span>
               </div>
@@ -624,7 +624,7 @@ export function DeliveryFeeRuleDrawer({
                 <div>
                   <label
                     htmlFor="fee-rule-start-utc"
-                    className="text-xs text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
+                    className="text-xs text-slate-600 dark:text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
                   >
                     Start Time (UTC) *
                   </label>
@@ -634,13 +634,13 @@ export function DeliveryFeeRuleDrawer({
                     value={form.startTimeUtc}
                     onChange={(e) => updateField("startTimeUtc", e.target.value)}
                     required
-                    className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-slate-100 outline-none font-mono"
+                    className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-slate-900 dark:text-slate-100 outline-none font-mono"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="fee-rule-end-utc"
-                    className="text-xs text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
+                    className="text-xs text-slate-600 dark:text-slate-400 uppercase tracking-wider font-semibold block mb-1.5"
                   >
                     End Time (UTC) *
                   </label>
@@ -650,7 +650,7 @@ export function DeliveryFeeRuleDrawer({
                     value={form.endTimeUtc}
                     onChange={(e) => updateField("endTimeUtc", e.target.value)}
                     required
-                    className="w-full text-sm bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-slate-100 outline-none font-mono"
+                    className="w-full text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-slate-900 dark:text-slate-100 outline-none font-mono"
                   />
                 </div>
               </div>
@@ -666,7 +666,7 @@ export function DeliveryFeeRuleDrawer({
           {/* Active Toggle */}
           <label
             htmlFor="fee-rule-active"
-            className="flex items-start gap-3 rounded-xl bg-slate-950 border border-slate-800 px-4 py-3 cursor-pointer"
+            className="flex items-start gap-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-4 py-3 cursor-pointer"
           >
             <input
               id="fee-rule-active"
@@ -676,10 +676,10 @@ export function DeliveryFeeRuleDrawer({
               className="mt-0.5 w-4 h-4 accent-amber-500 rounded"
             />
             <div>
-              <span className="text-xs font-bold text-slate-200 block">
+              <span className="text-xs font-bold text-slate-900 dark:text-slate-200 block">
                 Rule Active
               </span>
-              <span className="text-[11px] text-slate-500">
+              <span className="text-[11px] text-slate-600 dark:text-slate-500">
                 When enabled, this rule participates in live delivery fee quotes.
               </span>
             </div>
@@ -691,7 +691,7 @@ export function DeliveryFeeRuleDrawer({
               type="button"
               disabled={saving}
               onClick={onClose}
-              className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 font-bold text-sm rounded-xl border border-slate-700 transition-colors"
+              className="flex-1 py-3 bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 font-bold text-sm rounded-xl border border-slate-200 dark:border-slate-700 transition-colors"
             >
               Cancel
             </button>

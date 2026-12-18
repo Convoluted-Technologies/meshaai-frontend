@@ -18,6 +18,10 @@ import {
   X,
 } from "lucide-react";
 import { usePolling } from "@/hooks/usePolling";
+import {
+  PortalThemeProvider,
+  PortalThemeToggle,
+} from "@/components/admin/PortalThemeProvider";
 import { RidersSection } from "@/components/admin/RidersSection";
 import {
   LiveQueueTable,
@@ -79,6 +83,14 @@ function formatLastUpdated(date: Date | null): string {
 }
 
 export default function OpsDashboard() {
+  return (
+    <PortalThemeProvider storageKey="meeshaai_ops_theme">
+      <OpsDashboardContent />
+    </PortalThemeProvider>
+  );
+}
+
+function OpsDashboardContent() {
   const router = useRouter();
 
   // ── Session & Kitchen State ───────────────────────────────────────────────
@@ -502,10 +514,10 @@ export default function OpsDashboard() {
   // ── Initial Auth Gate Loading ─────────────────────────────────────────────
   if (!authReady || (kitchenLoading && !kitchen && !kitchenError)) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+      <div className="min-h-screen bg-slate-100/90 text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex items-center justify-center">
         <div className="text-center space-y-4">
           <div className="w-12 h-12 border-4 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto" />
-          <p className="text-slate-400 text-sm">
+          <p className="text-slate-600 dark:text-slate-400 text-sm">
             Loading your kitchen dashboard…
           </p>
         </div>
@@ -515,14 +527,16 @@ export default function OpsDashboard() {
 
   if (!opsUser?.kitchenId) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
+      <div className="min-h-screen bg-slate-100/90 text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex items-center justify-center p-4">
         <div className="text-center space-y-4 max-w-sm">
           <AlertCircle
-            className="w-12 h-12 text-amber-400 mx-auto"
+            className="w-12 h-12 text-amber-600 dark:text-amber-400 mx-auto"
             aria-hidden="true"
           />
-          <h2 className="text-xl font-black text-white">No Kitchen Assigned</h2>
-          <p className="text-slate-400 text-sm">
+          <h2 className="text-xl font-black text-slate-900 dark:text-white">
+            No Kitchen Assigned
+          </h2>
+          <p className="text-slate-600 dark:text-slate-400 text-sm">
             Your account hasn&apos;t been assigned to a kitchen yet. Please
             contact your Super Admin.
           </p>
@@ -530,7 +544,7 @@ export default function OpsDashboard() {
             type="button"
             disabled={signingOut}
             onClick={() => void handleSignOut()}
-            className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-300 text-sm font-bold rounded-xl transition-colors"
+            className="px-5 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 shadow-xs dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-700 dark:text-slate-300 disabled:opacity-50 text-sm font-bold rounded-xl transition-colors"
           >
             {signingOut ? "Signing Out…" : "Back to Login"}
           </button>
@@ -542,9 +556,9 @@ export default function OpsDashboard() {
   const kitchenTimezone = kitchen?.timezone || "Africa/Lagos";
 
   return (
-    <div className="min-h-screen bg-slate-950">
+    <div className="min-h-screen bg-slate-100/90 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <header className="sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-slate-800">
+      <header className="sticky top-0 z-40 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
         <div className="max-w-screen-lg mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Image
@@ -555,47 +569,51 @@ export default function OpsDashboard() {
               className="w-8 h-8 rounded-lg object-cover"
             />
             <div>
-              <p className="text-sm font-black text-white leading-none">
+              <p className="text-sm font-black text-slate-900 dark:text-white leading-none">
                 Kitchen Dashboard
               </p>
-              <p className="text-[10px] text-slate-500 leading-none mt-0.5">
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-none mt-0.5">
                 {opsUser.username || opsUser.email}
               </p>
             </div>
           </div>
 
-          {/* Kitchen status pill */}
-          {kitchen && (
-            <div
-              className={`hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs font-bold ${
-                !kitchen.active
-                  ? "bg-red-500/15 text-red-400 border-red-500/30"
-                  : kitchen.paused
-                    ? "bg-amber-500/15 text-amber-400 border-amber-500/30"
-                    : "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-              }`}
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* Kitchen status pill */}
+            {kitchen && (
+              <div
+                className={`hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs font-bold ${
                   !kitchen.active
-                    ? "bg-red-400"
+                    ? "bg-red-50 text-red-800 border-red-200 dark:bg-red-500/15 dark:text-red-400 dark:border-red-500/30"
                     : kitchen.paused
-                      ? "bg-amber-400"
-                      : "bg-emerald-400"
+                      ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/30"
+                      : "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30"
                 }`}
-              />
-              {!kitchen.active ? "Inactive" : kitchen.paused ? "Paused" : "Open"}
-            </div>
-          )}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    !kitchen.active
+                      ? "bg-red-500 dark:bg-red-400"
+                      : kitchen.paused
+                        ? "bg-amber-500 dark:bg-amber-400"
+                        : "bg-emerald-500 dark:bg-emerald-400"
+                  }`}
+                />
+                {!kitchen.active ? "Inactive" : kitchen.paused ? "Paused" : "Open"}
+              </div>
+            )}
 
-          <button
-            type="button"
-            disabled={signingOut}
-            onClick={() => void handleSignOut()}
-            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-300 text-xs font-semibold rounded-xl border border-slate-700 transition-colors"
-          >
-            {signingOut ? "Signing Out…" : "Sign Out"}
-          </button>
+            <PortalThemeToggle />
+
+            <button
+              type="button"
+              disabled={signingOut}
+              onClick={() => void handleSignOut()}
+              className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 shadow-2xs dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-700 dark:text-slate-300 disabled:opacity-50 text-xs font-semibold rounded-xl transition-colors"
+            >
+              {signingOut ? "Signing Out…" : "Sign Out"}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -604,11 +622,11 @@ export default function OpsDashboard() {
         {kitchenError && (
           <div
             role="alert"
-            className="flex items-center justify-between gap-3 rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-xs text-red-300"
+            className="flex items-center justify-between gap-3 rounded-xl bg-red-50 border border-red-200 text-red-800 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-300 px-4 py-3 text-xs"
           >
             <div className="flex items-center gap-2.5">
               <AlertCircle
-                className="w-4 h-4 text-red-400 shrink-0"
+                className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0"
                 aria-hidden="true"
               />
               <span>{kitchenError}</span>
@@ -619,7 +637,7 @@ export default function OpsDashboard() {
                 setKitchenError(null);
                 void loadKitchen(opsUser.kitchenId!);
               }}
-              className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 font-bold transition-colors shrink-0"
+              className="px-3 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-800 dark:bg-red-500/20 dark:hover:bg-red-500/30 dark:text-red-200 font-bold transition-colors shrink-0"
             >
               Retry
             </button>
@@ -629,31 +647,31 @@ export default function OpsDashboard() {
         {/* ── Kitchen Control Card ─────────────────────────────────────────── */}
         {kitchen && (
           <div
-            className={`rounded-2xl border-2 p-6 transition-all ${
+            className={`rounded-2xl border-2 p-6 transition-all shadow-xs ${
               kitchen.paused
-                ? "bg-amber-500/5 border-amber-500/30"
-                : "bg-slate-900 border-slate-800"
+                ? "bg-amber-50/70 border-amber-300 dark:bg-amber-500/5 dark:border-amber-500/30"
+                : "bg-white border-slate-200 dark:bg-slate-900 dark:border-slate-800"
             }`}
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-xl font-black text-white">
+                  <h1 className="text-xl font-black text-slate-900 dark:text-white">
                     {kitchen.name}
                   </h1>
                   {kitchen.code && (
-                    <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-800 text-amber-300 border border-slate-700">
+                    <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 dark:bg-slate-800 dark:text-amber-300 dark:border-slate-700">
                       {kitchen.code}
                     </span>
                   )}
                 </div>
-                <p className="text-sm text-slate-400">
+                <p className="text-sm text-slate-600 dark:text-slate-400">
                   Hours: {kitchen.openTime?.slice(0, 5)} –{" "}
                   {kitchen.closeTime?.slice(0, 5)}
                   &nbsp;·&nbsp;Radius: {kitchen.radiusKm} km &nbsp;·&nbsp;
                   {kitchen.timezone}
                 </p>
-                <p className="text-xs text-slate-500 font-mono">
+                <p className="text-xs text-slate-500 dark:text-slate-500 font-mono">
                   {Number.isFinite(kitchen.latitude)
                     ? kitchen.latitude.toFixed(4)
                     : "—"}
@@ -670,7 +688,7 @@ export default function OpsDashboard() {
                 disabled={pauseLoading || !kitchen.active}
                 className={`px-6 py-3 rounded-xl font-black text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2 ${
                   kitchen.paused
-                    ? "bg-emerald-500 hover:bg-emerald-400 text-white shadow-lg shadow-emerald-500/25"
+                    ? "bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/25"
                     : "bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/25"
                 }`}
               >
@@ -691,8 +709,8 @@ export default function OpsDashboard() {
             </div>
 
             {kitchen.paused && (
-              <div className="mt-4 p-3 bg-amber-500/10 rounded-xl border border-amber-500/20">
-                <p className="text-xs text-amber-400 font-semibold">
+              <div className="mt-4 p-3 bg-amber-50 rounded-xl border border-amber-200 dark:bg-amber-500/10 dark:border-amber-500/20">
+                <p className="text-xs text-amber-800 dark:text-amber-400 font-semibold">
                   Kitchen is paused — new orders are not being accepted. Resume
                   when ready.
                 </p>
@@ -706,22 +724,22 @@ export default function OpsDashboard() {
           <div
             role="status"
             aria-live="polite"
-            className="flex items-start gap-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 px-5 py-4 text-sm text-indigo-200"
+            className="flex items-start gap-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-800 dark:bg-indigo-500/10 dark:border-indigo-500/30 dark:text-indigo-200 px-5 py-4 text-sm"
           >
             <CalendarClock
-              className="w-5 h-5 text-indigo-400 shrink-0 mt-0.5"
+              className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5"
               aria-hidden="true"
             />
             <div className="space-y-0.5">
-              <p className="font-bold text-indigo-200">
+              <p className="font-bold text-indigo-900 dark:text-indigo-200">
                 Kitchen is currently in closed hours
               </p>
-              <p className="text-xs text-indigo-300/90">
+              <p className="text-xs text-indigo-800 dark:text-indigo-300/90">
                 Next opening:{" "}
-                <span className="font-semibold text-white">
+                <span className="font-semibold text-slate-900 dark:text-white">
                   {formatInKitchenTimezone(nextOpeningAt, kitchenTimezone)}
                 </span>{" "}
-                <span className="text-indigo-400 font-mono">
+                <span className="text-indigo-700 dark:text-indigo-400 font-mono">
                   ({kitchenTimezone})
                 </span>
                 . Scheduled pre-orders below remain view-only until opening.
@@ -737,34 +755,36 @@ export default function OpsDashboard() {
               label: "In Queue",
               value: String(queueOrders.length),
               Icon: Flame,
-              color: "text-orange-400",
+              color: "text-orange-700 dark:text-orange-400",
             },
             {
               label: "Confirmed",
               value: String(confirmedCount),
               Icon: Clock,
-              color: "text-violet-400",
+              color: "text-violet-700 dark:text-violet-400",
             },
             {
               label: "Preparing",
               value: String(preparingCount),
               Icon: Utensils,
-              color: "text-amber-400",
+              color: "text-amber-700 dark:text-amber-400",
             },
             {
               label: "Scheduled Pre-Orders",
               value: String(scheduledCount),
               Icon: CalendarClock,
-              color: "text-indigo-400",
+              color: "text-indigo-700 dark:text-indigo-400",
             },
           ].map(({ label, value, Icon, color }) => (
             <div
               key={label}
-              className="rounded-2xl bg-slate-900 border border-slate-800 p-4"
+              className="rounded-2xl bg-white border border-slate-200 shadow-xs dark:bg-slate-900 dark:border-slate-800 p-4"
             >
               <Icon className={`w-5 h-5 ${color}`} aria-hidden="true" />
               <p className={`text-2xl font-black mt-2 ${color}`}>{value}</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">{label}</p>
+              <p className="text-[11px] text-slate-600 dark:text-slate-500 mt-0.5">
+                {label}
+              </p>
             </div>
           ))}
         </div>
@@ -774,11 +794,11 @@ export default function OpsDashboard() {
           <div
             role="alert"
             aria-live="polite"
-            className="flex items-start justify-between gap-3 rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-xs text-red-300"
+            className="flex items-start justify-between gap-3 rounded-xl bg-red-50 border border-red-200 text-red-800 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-300 px-4 py-3 text-xs"
           >
             <div className="flex items-start gap-2.5">
               <AlertCircle
-                className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
+                className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5"
                 aria-hidden="true"
               />
               <span>{actionError}</span>
@@ -787,7 +807,7 @@ export default function OpsDashboard() {
               type="button"
               onClick={() => setActionError(null)}
               aria-label="Dismiss action error"
-              className="text-red-300 hover:text-white p-0.5 rounded transition-colors shrink-0"
+              className="text-red-600 hover:text-red-900 dark:text-red-300 dark:hover:text-white p-0.5 rounded transition-colors shrink-0"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -802,7 +822,7 @@ export default function OpsDashboard() {
               role="tablist"
               aria-label="Kitchen operations views"
               onKeyDown={handleTabKeyDown}
-              className="inline-flex items-center p-1 rounded-xl bg-slate-900 border border-slate-800 self-start"
+              className="inline-flex items-center p-1 rounded-xl bg-white border border-slate-200 shadow-2xs dark:bg-slate-900 dark:border-slate-800 self-start"
             >
               <button
                 ref={queueTabRef}
@@ -816,7 +836,7 @@ export default function OpsDashboard() {
                 className={`px-4 py-2 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-2 ${
                   activeTab === "queue"
                     ? "bg-amber-500 text-slate-950 shadow-sm"
-                    : "text-slate-400 hover:text-white"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                 }`}
               >
                 <Flame className="w-3.5 h-3.5" aria-hidden="true" />
@@ -825,7 +845,7 @@ export default function OpsDashboard() {
                   className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
                     activeTab === "queue"
                       ? "bg-slate-950/20 text-slate-950"
-                      : "bg-slate-800 text-slate-300"
+                      : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
                   }`}
                 >
                   {queueOrders.length}
@@ -844,7 +864,7 @@ export default function OpsDashboard() {
                 className={`px-4 py-2 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-2 ${
                   activeTab === "history"
                     ? "bg-amber-500 text-slate-950 shadow-sm"
-                    : "text-slate-400 hover:text-white"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                 }`}
               >
                 <History className="w-3.5 h-3.5" aria-hidden="true" />
@@ -854,7 +874,7 @@ export default function OpsDashboard() {
                     className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
                       activeTab === "history"
                         ? "bg-slate-950/20 text-slate-950"
-                        : "bg-slate-800 text-slate-300"
+                        : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
                     }`}
                   >
                     {historyOrders.length}
@@ -874,7 +894,7 @@ export default function OpsDashboard() {
                 className={`px-4 py-2 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-2 ${
                   activeTab === "riders"
                     ? "bg-amber-500 text-slate-950 shadow-sm"
-                    : "text-slate-400 hover:text-white"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                 }`}
               >
                 <Bike className="w-3.5 h-3.5" aria-hidden="true" />
@@ -884,8 +904,8 @@ export default function OpsDashboard() {
 
             {/* Last-updated timestamp & manual refresh (Queue & History tabs) */}
             {activePolling && (
-              <div className="flex items-center gap-3 text-xs text-slate-400">
-                <span className="font-mono text-[11px] text-slate-500">
+              <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
+                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
                   Updated: {formatLastUpdated(activePolling.lastUpdatedAt)}
                   {" · "}
                   {activeTab === "queue"
@@ -903,7 +923,7 @@ export default function OpsDashboard() {
                       ? "Refresh live queue"
                       : "Refresh order history"
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white font-semibold transition-colors disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 hover:text-slate-900 shadow-2xs dark:bg-slate-900 dark:hover:bg-slate-800 dark:border-slate-800 dark:text-slate-300 dark:hover:text-white font-semibold transition-colors disabled:opacity-50"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${
@@ -921,11 +941,11 @@ export default function OpsDashboard() {
           {activePolling?.error && (
             <div
               role="alert"
-              className="flex items-center justify-between gap-3 rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-xs text-red-300"
+              className="flex items-center justify-between gap-3 rounded-xl bg-red-50 border border-red-200 text-red-800 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-300 px-4 py-3 text-xs"
             >
               <div className="flex items-center gap-2.5">
                 <AlertCircle
-                  className="w-4 h-4 text-red-400 shrink-0"
+                  className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0"
                   aria-hidden="true"
                 />
                 <span>{activePolling.error}</span>
@@ -933,7 +953,7 @@ export default function OpsDashboard() {
               <button
                 type="button"
                 onClick={() => void activePolling.refresh({ force: true })}
-                className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 font-bold transition-colors shrink-0"
+                className="px-3 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-800 dark:bg-red-500/20 dark:hover:bg-red-500/30 dark:text-red-200 font-bold transition-colors shrink-0"
               >
                 Retry
               </button>
@@ -991,7 +1011,7 @@ export default function OpsDashboard() {
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
                         historyFilter === status
                           ? "bg-amber-500 text-slate-950"
-                          : "bg-slate-800 text-slate-400 hover:bg-slate-700"
+                          : "bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-2xs dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 dark:border-slate-700"
                       }`}
                     >
                       {status === "ALL" ? "All" : status.replace(/_/g, " ")}
@@ -1002,11 +1022,11 @@ export default function OpsDashboard() {
               </div>
 
               {/* History table */}
-              <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
+              <div className="rounded-2xl bg-white border border-slate-200 shadow-xs dark:bg-slate-900 dark:border-slate-800 overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-800">
-                      <tr className="text-[10px] uppercase tracking-wider text-slate-500">
+                    <thead className="bg-slate-50 border-b border-slate-200 dark:bg-slate-950/60 dark:border-slate-800">
+                      <tr className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         <th className="px-4 py-3 font-semibold">Code</th>
                         <th className="px-4 py-3 font-semibold">Customer</th>
                         <th className="px-4 py-3 font-semibold">Address</th>
@@ -1016,12 +1036,12 @@ export default function OpsDashboard() {
                         <th className="px-4 py-3 font-semibold">Action</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800/60">
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60">
                       {!historyInitialized && !historyPolling.error ? (
                         Array.from({ length: 4 }).map((_, idx) => (
                           <tr key={idx} className="animate-pulse">
                             <td colSpan={7} className="px-4 py-4">
-                              <div className="h-4 bg-slate-800 rounded w-full" />
+                              <div className="h-4 bg-slate-200 dark:bg-slate-800 rounded w-full" />
                             </td>
                           </tr>
                         ))
@@ -1029,7 +1049,7 @@ export default function OpsDashboard() {
                         <tr>
                           <td
                             colSpan={7}
-                            className="px-4 py-12 text-center text-slate-500 italic"
+                            className="px-4 py-12 text-center text-slate-500 dark:text-slate-400 italic"
                           >
                             {historyPolling.error
                               ? "Unable to load orders. Click Retry above to try again."
@@ -1045,7 +1065,7 @@ export default function OpsDashboard() {
                                 setModalError(null);
                                 setSelectedOrder({ source: "history", order });
                               }}
-                              className="hover:bg-slate-800/40 transition-colors cursor-pointer"
+                              className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
                             >
                               <td className="px-4 py-3 whitespace-nowrap">
                                 <button
@@ -1059,18 +1079,18 @@ export default function OpsDashboard() {
                                     });
                                   }}
                                   aria-label={`Inspect prep details for order ${order.code}`}
-                                  className="font-mono font-bold text-amber-400 hover:text-amber-300 underline-offset-2 hover:underline text-left"
+                                  className="font-mono font-bold text-amber-700 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 underline-offset-2 hover:underline text-left"
                                 >
                                   {order.code}
                                 </button>
                               </td>
-                              <td className="px-4 py-3 text-slate-300 font-mono whitespace-nowrap">
+                              <td className="px-4 py-3 text-slate-700 dark:text-slate-300 font-mono whitespace-nowrap">
                                 {order.phone || "—"}
                               </td>
-                              <td className="px-4 py-3 text-slate-400 max-w-[180px] truncate">
+                              <td className="px-4 py-3 text-slate-600 dark:text-slate-400 max-w-[180px] truncate">
                                 {order.location?.address || "—"}
                               </td>
-                              <td className="px-4 py-3 font-bold text-white whitespace-nowrap">
+                              <td className="px-4 py-3 font-bold text-slate-900 dark:text-white whitespace-nowrap">
                                 {formatNGN(order.totalKobo || 0)}
                               </td>
                               <td className="px-4 py-3 whitespace-nowrap">
@@ -1082,7 +1102,7 @@ export default function OpsDashboard() {
                                   {formatOrderStatus(order.status)}
                                 </span>
                               </td>
-                              <td className="px-4 py-3 text-slate-400 whitespace-nowrap">
+                              <td className="px-4 py-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">
                                 {formatInKitchenTimezone(
                                   order.createdAt,
                                   kitchenTimezone
@@ -1090,11 +1110,11 @@ export default function OpsDashboard() {
                               </td>
                               <td className="px-4 py-3 whitespace-nowrap">
                                 {order.status === "OUT_FOR_DELIVERY" ? (
-                                  <span className="text-[11px] text-cyan-300/90 font-medium">
+                                  <span className="text-[11px] text-cyan-700 dark:text-cyan-300/90 font-medium">
                                     With rider
                                   </span>
                                 ) : (
-                                  <span className="text-[11px] text-slate-600 italic">
+                                  <span className="text-[11px] text-slate-500 dark:text-slate-500 italic">
                                     —
                                   </span>
                                 )}

@@ -681,21 +681,21 @@ export function RidersSection({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2">
-              <Bike className="w-5 h-5 text-amber-400" aria-hidden="true" />
+            <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
+              <Bike className="w-5 h-5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
               <span>Delivery Riders</span>
             </h2>
             <span
               className={`font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
                 capacityHint.atLimit
-                  ? "bg-amber-500/15 text-amber-300 border-amber-500/35"
-                  : "bg-slate-800 text-slate-300 border-slate-700"
+                  ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/35"
+                  : "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
               }`}
             >
               {capacityHint.label}
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-slate-400">
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
             {mode === "ops"
               ? `Manage riders assigned to ${opsKitchen?.name || "your kitchen"}.`
               : "Onboard, inspect, and deactivate kitchen-scoped delivery riders."}
@@ -708,7 +708,7 @@ export function RidersSection({
             onClick={() => void fetchRiders()}
             disabled={loading}
             aria-label="Refresh riders list"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-semibold transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 hover:text-slate-900 dark:bg-slate-900 dark:hover:bg-slate-800 dark:border-slate-800 dark:text-slate-300 dark:hover:text-white text-xs font-semibold shadow-xs transition-colors disabled:opacity-50"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
@@ -736,8 +736,8 @@ export function RidersSection({
           aria-live="polite"
           className={`flex items-start justify-between gap-3 rounded-xl px-4 py-3 text-xs border ${
             notice.tone === "error"
-              ? "bg-red-500/10 border-red-500/30 text-red-200"
-              : "bg-emerald-500/10 border-emerald-500/30 text-emerald-200"
+              ? "bg-red-50 border-red-200 text-red-800 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-200"
+              : "bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-500/10 dark:border-emerald-500/30 dark:text-emerald-200"
           }`}
         >
           <span>{notice.text}</span>
@@ -756,11 +756,11 @@ export function RidersSection({
       {loadError && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-xs text-red-300"
+          className="flex items-center justify-between gap-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 px-4 py-3 text-xs text-red-800 dark:text-red-300"
         >
           <div className="flex items-center gap-2.5">
             <AlertCircle
-              className="w-4 h-4 text-red-400 shrink-0"
+              className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0"
               aria-hidden="true"
             />
             <span>{loadError}</span>
@@ -768,7 +768,7 @@ export function RidersSection({
           <button
             type="button"
             onClick={() => void fetchRiders()}
-            className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 font-bold transition-colors shrink-0"
+            className="px-3 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-800 dark:bg-red-500/20 dark:hover:bg-red-500/30 dark:text-red-200 font-bold transition-colors shrink-0"
           >
             Retry
           </button>
@@ -797,7 +797,7 @@ export function RidersSection({
               className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
                 statusFilter === id
                   ? "bg-amber-500 text-slate-950 border-amber-500"
-                  : "bg-slate-900 text-slate-400 border-slate-800 hover:border-slate-600 hover:text-slate-200"
+                  : "bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900 dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800 dark:hover:border-slate-600 dark:hover:text-slate-200"
               }`}
             >
               {label}
@@ -814,7 +814,7 @@ export function RidersSection({
               id="riders-kitchen-filter"
               value={kitchenFilter}
               onChange={(e) => setKitchenFilter(e.target.value)}
-              className="text-xs bg-slate-900 border border-slate-800 focus:border-amber-500 rounded-xl px-3 py-2 text-slate-200 outline-none transition-colors"
+              className="text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 focus:border-amber-500 rounded-xl px-3 py-2 text-slate-900 dark:text-slate-200 outline-none transition-colors"
             >
               <option value="ALL">All Kitchens</option>
               {kitchens.map((k) => (
@@ -829,7 +829,7 @@ export function RidersSection({
 
         <div className="relative sm:ml-auto w-full sm:w-64">
           <Search
-            className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
           <label htmlFor="riders-search-input" className="sr-only">
@@ -841,16 +841,16 @@ export function RidersSection({
             placeholder="Search name, phone, email…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full text-xs bg-slate-900 border border-slate-800 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl pl-8 pr-3.5 py-2 text-slate-100 outline-none transition-all"
+            className="w-full text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 rounded-xl pl-8 pr-3.5 py-2 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none transition-all"
           />
         </div>
       </div>
 
       {/* Riders Table */}
-      <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-800">
+            <thead className="bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800">
               <tr className="text-[10px] uppercase tracking-wider text-slate-500">
                 <th className="px-4 py-3 font-semibold">Rider</th>
                 <th className="px-4 py-3 font-semibold">Contact</th>
@@ -863,12 +863,12 @@ export function RidersSection({
                 <th className="px-4 py-3 font-semibold">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60">
               {loading && riders.length === 0 ? (
                 Array.from({ length: 3 }).map((_, idx) => (
                   <tr key={idx} className="animate-pulse">
                     <td colSpan={colSpan} className="px-4 py-4">
-                      <div className="h-4 bg-slate-800 rounded w-full" />
+                      <div className="h-4 bg-slate-200 dark:bg-slate-800 rounded w-full" />
                     </td>
                   </tr>
                 ))
@@ -897,11 +897,11 @@ export function RidersSection({
                   return (
                     <tr
                       key={rider.id}
-                      className="hover:bg-slate-800/40 transition-colors"
+                      className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
                     >
                       {/* Full Name */}
                       <td className="px-4 py-3.5 align-top whitespace-nowrap">
-                        <p className="font-bold text-white">{fullName}</p>
+                        <p className="font-bold text-slate-900 dark:text-white">{fullName}</p>
                         {rider.dateOfBirth && (
                           <p className="text-[10px] text-slate-500 font-mono mt-0.5">
                             DOB: {rider.dateOfBirth}
@@ -914,17 +914,17 @@ export function RidersSection({
                         {rider.phone ? (
                           <a
                             href={`tel:${rider.phone.replace(/\s+/g, "")}`}
-                            className="inline-flex items-center gap-1.5 font-mono text-amber-400 hover:text-amber-300 hover:underline"
+                            className="inline-flex items-center gap-1.5 font-mono text-amber-700 hover:text-amber-900 dark:text-amber-400 dark:hover:text-amber-300 hover:underline"
                           >
                             <Phone className="w-3 h-3 shrink-0" aria-hidden="true" />
                             <span>{rider.phone}</span>
                           </a>
                         ) : (
-                          <span className="text-slate-500">—</span>
+                          <span className="text-slate-400 dark:text-slate-500">—</span>
                         )}
                         {rider.email && (
-                          <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                            <Mail className="w-3 h-3 shrink-0 text-slate-500" aria-hidden="true" />
+                          <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400">
+                            <Mail className="w-3 h-3 shrink-0 text-slate-400 dark:text-slate-500" aria-hidden="true" />
                             <span>{rider.email}</span>
                           </div>
                         )}
@@ -933,9 +933,9 @@ export function RidersSection({
                       {/* Kitchen Badge (SUPER_ADMIN only) */}
                       {mode === "super_admin" && (
                         <td className="px-4 py-3.5 align-top whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 border border-slate-700">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700">
                             <Building2
-                              className="w-3 h-3 text-amber-400 shrink-0"
+                              className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0"
                               aria-hidden="true"
                             />
                             <span>{kitchenLabel}</span>
@@ -945,7 +945,7 @@ export function RidersSection({
 
                       {/* Masked Rider NIN */}
                       <td className="px-4 py-3.5 align-top whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-300 bg-slate-800/80 border border-slate-700/80 px-2 py-0.5 rounded-md">
+                        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-700 bg-slate-100 border border-slate-200 dark:text-slate-300 dark:bg-slate-800/80 dark:border-slate-700/80 px-2 py-0.5 rounded-md">
                           <Shield
                             className="w-3 h-3 text-slate-500 shrink-0"
                             aria-hidden="true"
@@ -958,13 +958,13 @@ export function RidersSection({
                       <td className="px-4 py-3.5 align-top whitespace-nowrap">
                         {rider.guarantor ? (
                           <div className="space-y-0.5">
-                            <p className="font-semibold text-slate-200">
+                            <p className="font-semibold text-slate-800 dark:text-slate-200">
                               {rider.guarantor.fullName || "—"}
                             </p>
                             {rider.guarantor.phone && (
                               <a
                                 href={`tel:${rider.guarantor.phone.replace(/\s+/g, "")}`}
-                                className="block font-mono text-[11px] text-slate-400 hover:text-amber-300 hover:underline"
+                                className="block font-mono text-[11px] text-slate-600 hover:text-amber-700 dark:text-slate-400 dark:hover:text-amber-300 hover:underline"
                               >
                                 {rider.guarantor.phone}
                               </a>
@@ -976,7 +976,7 @@ export function RidersSection({
                             )}
                           </div>
                         ) : (
-                          <span className="text-slate-500 italic">—</span>
+                          <span className="text-slate-400 dark:text-slate-500 italic">—</span>
                         )}
                       </td>
 
@@ -985,8 +985,8 @@ export function RidersSection({
                         <span
                           className={`inline-flex items-center text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
                             rider.active
-                              ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-                              : "bg-slate-700/40 text-slate-400 border-slate-600/50"
+                              ? "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30"
+                              : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-700/40 dark:text-slate-400 dark:border-slate-600/50"
                           }`}
                         >
                           {rider.active ? "Active" : "Inactive"}
@@ -1005,7 +1005,7 @@ export function RidersSection({
                                 setResetPinTarget(rider);
                               }}
                               aria-label={`Reset PIN for rider ${fullName}`}
-                              className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/30 hover:bg-amber-500/20 transition-colors"
+                              className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30 dark:hover:bg-amber-500/20 transition-colors"
                             >
                               <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>Reset PIN</span>
@@ -1018,14 +1018,14 @@ export function RidersSection({
                                 setDeactivateTarget(rider);
                               }}
                               aria-label={`Deactivate rider ${fullName}`}
-                              className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-red-500/10 text-red-400 border border-red-500/25 hover:bg-red-500/20 transition-colors"
+                              className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 dark:bg-red-500/10 dark:text-red-400 dark:border-red-500/25 dark:hover:bg-red-500/20 transition-colors"
                             >
                               <UserX className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>Deactivate</span>
                             </button>
                           </div>
                         ) : (
-                          <span className="text-[11px] text-slate-600 italic">
+                          <span className="text-[11px] text-slate-500 dark:text-slate-600 italic">
                             Deactivated
                           </span>
                         )}
@@ -1063,7 +1063,7 @@ export function RidersSection({
       {/* Accessible Deactivate Confirmation Dialog */}
       {deactivateTarget && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/45 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => {
             if (!deactivating) {
               setDeactivateTarget(null);
@@ -1078,12 +1078,12 @@ export function RidersSection({
             aria-labelledby="deactivate-rider-title"
             tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden outline-none"
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden outline-none"
           >
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
               <h3
                 id="deactivate-rider-title"
-                className="font-black text-white text-base"
+                className="font-black text-slate-900 dark:text-white text-base"
               >
                 Deactivate Rider
               </h3>
@@ -1095,16 +1095,16 @@ export function RidersSection({
                   setDeactivateError(null);
                 }}
                 aria-label="Close deactivate rider dialog"
-                className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-400 hover:text-white flex items-center justify-center transition-colors"
+                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-500 hover:text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-400 dark:hover:text-white flex items-center justify-center transition-colors"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="p-5 space-y-4 text-xs text-slate-300">
+            <div className="p-5 space-y-4 text-xs text-slate-600 dark:text-slate-300">
               <p className="leading-relaxed">
                 Deactivate{" "}
-                <span className="font-bold text-white">
+                <span className="font-bold text-slate-900 dark:text-white">
                   {formatRiderName(deactivateTarget)}
                 </span>
                 ? This immediately revokes their active rider sessions and frees
@@ -1115,10 +1115,10 @@ export function RidersSection({
                 <div
                   role="alert"
                   aria-live="polite"
-                  className="flex items-start gap-2.5 rounded-xl bg-red-500/10 border border-red-500/35 px-3.5 py-3 text-xs text-red-200"
+                  className="flex items-start gap-2.5 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/35 px-3.5 py-3 text-xs text-red-800 dark:text-red-200"
                 >
                   <AlertCircle
-                    className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
+                    className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5"
                     aria-hidden="true"
                   />
                   <span className="leading-relaxed">{deactivateError}</span>
@@ -1133,7 +1133,7 @@ export function RidersSection({
                     setDeactivateTarget(null);
                     setDeactivateError(null);
                   }}
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-300 font-bold transition-colors"
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 disabled:opacity-50 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-700 dark:text-slate-300 font-bold transition-colors"
                 >
                   Cancel
                 </button>
@@ -1141,7 +1141,7 @@ export function RidersSection({
                   type="button"
                   disabled={deactivating || deactivateBlockedInactive}
                   onClick={() => void handleConfirmDeactivate()}
-                  className="px-4 py-2 rounded-xl bg-red-500 hover:bg-red-400 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black transition-colors inline-flex items-center gap-2"
+                  className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black transition-colors inline-flex items-center gap-2"
                 >
                   {deactivating && (
                     <Loader2
@@ -1159,7 +1159,7 @@ export function RidersSection({
       {/* Accessible Reset PIN Confirmation Dialog */}
       {resetPinTarget && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/45 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => {
             if (!resettingPin) {
               setResetPinTarget(null);
@@ -1174,14 +1174,14 @@ export function RidersSection({
             aria-labelledby="reset-pin-rider-title"
             tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden outline-none"
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden outline-none"
           >
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-2.5">
-                <KeyRound className="w-4 h-4 text-amber-400" aria-hidden="true" />
+                <KeyRound className="w-4 h-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
                 <h3
                   id="reset-pin-rider-title"
-                  className="font-black text-white text-base"
+                  className="font-black text-slate-900 dark:text-white text-base"
                 >
                   Reset Rider PIN
                 </h3>
@@ -1194,16 +1194,16 @@ export function RidersSection({
                   setResetPinError(null);
                 }}
                 aria-label="Close reset rider PIN dialog"
-                className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-400 hover:text-white flex items-center justify-center transition-colors"
+                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-500 hover:text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-400 dark:hover:text-white flex items-center justify-center transition-colors"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="p-5 space-y-4 text-xs text-slate-300">
+            <div className="p-5 space-y-4 text-xs text-slate-600 dark:text-slate-300">
               <p className="leading-relaxed">
                 Generate a new 4-digit PIN for{" "}
-                <span className="font-bold text-white">
+                <span className="font-bold text-slate-900 dark:text-white">
                   {formatRiderName(resetPinTarget)}
                 </span>
                 ? This immediately signs them out of all active devices and
@@ -1214,10 +1214,10 @@ export function RidersSection({
                 <div
                   role="alert"
                   aria-live="polite"
-                  className="flex items-start gap-2.5 rounded-xl bg-red-500/10 border border-red-500/35 px-3.5 py-3 text-xs text-red-200"
+                  className="flex items-start gap-2.5 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/35 px-3.5 py-3 text-xs text-red-800 dark:text-red-200"
                 >
                   <AlertCircle
-                    className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
+                    className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5"
                     aria-hidden="true"
                   />
                   <span className="leading-relaxed">{resetPinError}</span>
@@ -1232,7 +1232,7 @@ export function RidersSection({
                     setResetPinTarget(null);
                     setResetPinError(null);
                   }}
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-300 font-bold transition-colors"
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 disabled:opacity-50 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-700 dark:text-slate-300 font-bold transition-colors"
                 >
                   Cancel
                 </button>
