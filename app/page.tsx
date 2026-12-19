@@ -37,7 +37,7 @@ const homeFAQs: FAQ[] = [
   {
     question: "How long does delivery take?",
     answer:
-      "Most orders are prepared fresh and delivered within 30 to 45 minutes from confirmation. You will receive real-time updates as your meal moves from the skillet to your door.",
+      "Most orders are prepared fresh and delivered within 25 to 30 minutes from confirmation. You will receive real-time updates as your meal moves from the skillet to your door.",
   },
   {
     question: "What payment methods do you accept?",

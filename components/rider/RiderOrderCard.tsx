@@ -15,6 +15,7 @@ import {
   User,
   X,
 } from "lucide-react";
+import { OrderSlaCountdown } from "@/components/shared/OrderSlaCountdown";
 import type { RiderPoolOrder, RiderPoolTab } from "@/lib/types";
 
 export type RiderCardBusyAction = "go" | "gps" | "deliver" | "cancel";
@@ -24,6 +25,8 @@ export interface RiderOrderCardProps {
   order: RiderPoolOrder;
   /** Which rider queue tab is rendering this card. */
   variant: RiderPoolTab;
+  /** Shared client clock timestamp from `useSlaClock` for live 25-minute SLA pills. */
+  nowMs?: number | null;
   /** Active in-flight mutation state for this specific order, if any. */
   busyAction?: RiderCardBusyAction | null;
   /** Inline per-card error alert (e.g., 100 m GPS failure or permission denial). */
@@ -117,6 +120,7 @@ function formatTimestamp(iso?: string | null): string | null {
 export function RiderOrderCard({
   order,
   variant,
+  nowMs = null,
   busyAction = null,
   errorMessage = null,
   onDismissError,
@@ -215,6 +219,17 @@ export function RiderOrderCard({
             </p>
           )}
         </div>
+
+        {variant !== "completed" && (
+          <OrderSlaCountdown
+            status={order.status}
+            confirmedAt={order.confirmedAt}
+            createdAt={order.createdAt}
+            nowMs={nowMs}
+            size="sm"
+            className="shrink-0"
+          />
+        )}
       </div>
 
       {/* Customer + One-Tap Call */}

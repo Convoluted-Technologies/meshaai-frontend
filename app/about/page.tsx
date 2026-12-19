@@ -13,7 +13,7 @@ const values = [
   },
   {
     title: "Fast delivery",
-    description: "Hot meals at your door within 30–45 minutes.",
+    description: "Hot meals at your door within 25–30 minutes.",
     icon: Rocket,
   },
   {
@@ -115,7 +115,7 @@ export default function AboutPage() {
         {/* Stats */}
         <section className="grid grid-cols-2 divide-x divide-neutral-200 rounded-3xl bg-white py-8 ring-1 ring-black/5">
           {[
-            { value: "17 min", label: "Average delivery time" },
+            { value: "25 min", label: "Average delivery time" },
             { value: "4.8★", label: "Customer rating" },
           ].map((s) => (
             <div key={s.label} className="px-4 text-center">

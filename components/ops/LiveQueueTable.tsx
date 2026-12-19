@@ -1,6 +1,7 @@
 "use client";
 
-import { Clock, Loader2, Lock, MessageSquareText } from "lucide-react";
+import { Loader2, Lock, MessageSquareText } from "lucide-react";
+import { OrderSlaCountdown } from "@/components/shared/OrderSlaCountdown";
 import {
   formatOrderStatus,
   getOpsNextStatus,
@@ -12,6 +13,8 @@ import type { OrderStatus, QueueOrder } from "@/lib/types";
 export interface LiveQueueTableProps {
   orders: QueueOrder[];
   kitchenTimezone?: string;
+  /** Shared client clock timestamp from `useSlaClock` for live 25-minute SLA pills. */
+  nowMs: number | null;
   loading: boolean;
   hasError?: boolean;
   updatingOrderId: string | number | null;
@@ -55,41 +58,6 @@ export function formatInKitchenTimezone(
 }
 
 /**
- * Formats queue wait duration in minutes into a compact operational label.
- */
-function formatAgeMinutes(ageMinutes: number | null | undefined): string {
-  if (typeof ageMinutes !== "number" || !Number.isFinite(ageMinutes)) {
-    return "—";
-  }
-  if (ageMinutes < 1) {
-    return "<1m";
-  }
-  const rounded = Math.floor(ageMinutes);
-  if (rounded < 60) {
-    return `${rounded}m`;
-  }
-  const hours = Math.floor(rounded / 60);
-  const mins = rounded % 60;
-  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
-}
-
-function getAgeToneClass(order: QueueOrder): string {
-  if (order.viewOnly || order.status === "SCHEDULED") {
-    return "text-slate-500 dark:text-slate-400";
-  }
-  if (
-    typeof order.ageMinutes !== "number" ||
-    !Number.isFinite(order.ageMinutes)
-  ) {
-    return "text-slate-500 dark:text-slate-400";
-  }
-  if (order.ageMinutes >= 35) return "text-red-700 dark:text-red-400 font-bold";
-  if (order.ageMinutes >= 20)
-    return "text-amber-700 dark:text-amber-400 font-bold";
-  return "text-emerald-700 dark:text-emerald-400 font-semibold";
-}
-
-/**
  * Computes the displayed subtotal for a `QueueOrder`, preferring an explicit
  * order-level total if present and otherwise summing `items[].subtotal`.
  */
@@ -118,6 +86,7 @@ export function formatOrderSubtotal(order: QueueOrder): string {
 export function LiveQueueTable({
   orders,
   kitchenTimezone,
+  nowMs,
   loading,
   hasError = false,
   updatingOrderId,
@@ -133,7 +102,7 @@ export function LiveQueueTable({
               <th className="px-4 py-3 font-semibold">Order / Mode</th>
               <th className="px-4 py-3 font-semibold">Items &amp; Notes</th>
               <th className="px-4 py-3 font-semibold">Status</th>
-              <th className="px-4 py-3 font-semibold">Age / Scheduled</th>
+              <th className="px-4 py-3 font-semibold">SLA / Scheduled</th>
               <th className="px-4 py-3 font-semibold">Subtotal</th>
               <th className="px-4 py-3 font-semibold">Action</th>
             </tr>
@@ -292,16 +261,17 @@ export function LiveQueueTable({
                       </span>
                     </td>
 
-                    {/* Age & ScheduledFor in Kitchen Timezone */}
+                    {/* Live 25-Minute SLA Countdown & ScheduledFor in Kitchen Timezone */}
                     <td className="px-4 py-3.5 whitespace-nowrap align-top">
-                      <div
-                        className={`inline-flex items-center gap-1 font-mono text-xs ${getAgeToneClass(
-                          order
-                        )}`}
-                      >
-                        <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
-                        <span>{formatAgeMinutes(order.ageMinutes)}</span>
-                      </div>
+                      <OrderSlaCountdown
+                        status={order.status}
+                        confirmedAt={order.confirmedAt}
+                        createdAt={order.createdAt}
+                        scheduledFor={order.scheduledFor}
+                        viewOnly={order.viewOnly}
+                        nowMs={nowMs}
+                        size="sm"
+                      />
                       {order.scheduledFor && (
                         <div className="text-[10px] text-indigo-700 dark:text-indigo-300 mt-1">
                           For:{" "}
