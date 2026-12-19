@@ -42,7 +42,7 @@ const faqs: FAQItem[] = [
   {
     category: "Delivery",
     question: "How long does delivery take?",
-    answer: "Most deliveries arrive within 30-45 minutes from order confirmation. Delivery time may vary based on your location, traffic conditions, and order volume. You'll receive updates via SMS.",
+    answer: "Most deliveries arrive within 25–30 minutes from order confirmation. Delivery time may vary based on your location, traffic conditions, and order volume. You'll receive updates via SMS.",
   },
   {
     category: "Delivery",

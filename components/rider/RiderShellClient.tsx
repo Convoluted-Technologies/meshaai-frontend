@@ -21,7 +21,9 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
+import { useSlaClock } from "@/hooks/useSlaClock";
 import { resolveErrorMessage } from "@/lib/errorCodes";
+import { getMaxSlaCapMs } from "@/lib/slaTimer";
 import {
   clearClientRiderSession,
   getStoredRiderProfile,
@@ -826,6 +828,10 @@ export function RiderShellClient({
   const displayFirstName = rider?.firstName?.trim() || "Rider";
   const isClosedHours = Boolean(nextOpeningAt);
   const currentOrders = ordersByTab[activeTab];
+  const riderSlaCapMs =
+    activeTab === "completed" ? null : getMaxSlaCapMs(currentOrders);
+  // Single shared 1-second clock for Active & On Transit cards (disabled on Completed tab).
+  const slaNowMs = useSlaClock(riderSlaCapMs !== null, riderSlaCapMs);
   const isTabInitialLoading =
     !loadedTabs[activeTab] && (isRefreshing || !poolError);
 
@@ -1123,6 +1129,7 @@ export function RiderShellClient({
                   key={order.id}
                   order={order}
                   variant={activeTab}
+                  nowMs={slaNowMs}
                   busyAction={busyByOrderId[order.id] ?? null}
                   errorMessage={cardErrors[order.id] ?? null}
                   onDismissError={dismissCardError}
