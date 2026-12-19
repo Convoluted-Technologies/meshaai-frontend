@@ -112,7 +112,7 @@ export default function TermsAndConditionsPage() {
             <h2 className="text-xl font-bold text-slate-900 mb-3">6. Delivery</h2>
             <ul className="list-disc list-inside space-y-2 text-sm">
               <li><strong>Delivery Zones:</strong> We currently deliver within designated areas of Abuja. You can verify your location's eligibility during checkout.</li>
-              <li><strong>Estimated Times:</strong> Delivery estimates (typically 15–45 minutes) are provided in good faith but are not guarantees. Times may vary due to traffic, weather, or high demand.</li>
+              <li><strong>Estimated Times:</strong> Delivery estimates (typically 25–30 minutes) are provided in good faith but are not guarantees. Times may vary due to traffic, weather, or high demand.</li>
               <li><strong>Failed Delivery:</strong> If delivery fails because you are unavailable or provided an incorrect address, re-delivery may incur an additional fee.</li>
               <li><strong>Risk Transfer:</strong> Risk of damage or loss passes to you upon delivery to the specified address.</li>
             </ul>
