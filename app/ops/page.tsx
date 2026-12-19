@@ -18,6 +18,8 @@ import {
   X,
 } from "lucide-react";
 import { usePolling } from "@/hooks/usePolling";
+import { useSlaClock } from "@/hooks/useSlaClock";
+import { getMaxSlaCapMs } from "@/lib/slaTimer";
 import {
   PortalThemeProvider,
   PortalThemeToggle,
@@ -496,6 +498,16 @@ function OpsDashboardContent() {
   }
 
   // ── Derived KPIs & Filtered History ───────────────────────────────────────
+  const visibleQueueSlaOrders: QueueOrder[] =
+    activeTab === "queue"
+      ? queueOrders
+      : selectedOrder?.source === "queue"
+        ? [selectedOrder.order]
+        : [];
+  const queueSlaCapMs = getMaxSlaCapMs(visibleQueueSlaOrders);
+  // Single shared 1-second clock for the entire /ops portal (table + prep modal).
+  const slaNowMs = useSlaClock(queueSlaCapMs !== null, queueSlaCapMs);
+
   const confirmedCount = queueOrders.filter(
     (o) => o.status === "CONFIRMED"
   ).length;
@@ -971,6 +983,7 @@ function OpsDashboardContent() {
               <LiveQueueTable
                 orders={queueOrders}
                 kitchenTimezone={kitchenTimezone}
+                nowMs={slaNowMs}
                 loading={!queueInitialized && !queuePolling.error}
                 hasError={Boolean(queuePolling.error)}
                 updatingOrderId={updatingOrderId}
@@ -1149,6 +1162,7 @@ function OpsDashboardContent() {
           selected={selectedOrder}
           kitchenTimezone={kitchenTimezone}
           kitchenName={kitchen?.name}
+          nowMs={slaNowMs}
           updating={
             updatingOrderId !== null &&
             String(updatingOrderId) === String(selectedOrder.order.id)

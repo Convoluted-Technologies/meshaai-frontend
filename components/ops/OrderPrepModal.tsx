@@ -19,6 +19,7 @@ import {
   formatInKitchenTimezone,
   formatOrderSubtotal,
 } from "@/components/ops/LiveQueueTable";
+import { OrderSlaCountdown } from "@/components/shared/OrderSlaCountdown";
 import type { Order, OrderStatus, QueueOrder } from "@/lib/types";
 
 export type PrepModalOrder =
@@ -29,6 +30,8 @@ export interface OrderPrepModalProps {
   selected: PrepModalOrder;
   kitchenTimezone: string;
   kitchenName?: string;
+  /** Shared client clock timestamp from `useSlaClock` (used for Live Queue orders only). */
+  nowMs?: number | null;
   updating: boolean;
   error: string | null;
   onClose: () => void;
@@ -47,6 +50,7 @@ export function OrderPrepModal({
   selected,
   kitchenTimezone,
   kitchenName,
+  nowMs = null,
   updating,
   error,
   onClose,
@@ -137,6 +141,17 @@ export function OrderPrepModal({
                   <Lock className="w-2.5 h-2.5" aria-hidden="true" />
                   <span>Pre-Order (View Only)</span>
                 </span>
+              )}
+              {isQueue && !isViewOnly && (
+                <OrderSlaCountdown
+                  status={selected.order.status}
+                  confirmedAt={selected.order.confirmedAt}
+                  createdAt={selected.order.createdAt}
+                  scheduledFor={selected.order.scheduledFor}
+                  viewOnly={selected.order.viewOnly}
+                  nowMs={nowMs}
+                  size="sm"
+                />
               )}
             </div>
           </div>
