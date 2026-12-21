@@ -16,13 +16,16 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Meeshaai - Elevate Your Taste Buds | Gourmet Roadside Bread & Eggs",
+  title: "Meeshaai — Your Breakfast, Made Better | Breakfast as a Service",
   description:
-    "Order piping hot roadside bread & egg preset meals delivered fast with Flutterwave payment.",
+    "Meeshaai is your breakfast as a service — fresh, delicious breakfast made better and delivered straight to your door.",
   icons: {
     icon: "/images/logo.png",
     shortcut: "/images/logo.png",
     apple: "/images/logo.png",
+  },
+  verification: {
+    google: "f0i8EygHNYgRYb3mHahmSr88BHFtcR97HjC-CrPuUp8",
   },
 };
 
