@@ -106,7 +106,7 @@ export function StorefrontFooterChrome() {
             {/* Socials */}
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <a
-                href="https://www.instagram.com/hello.meeshaai/"
+                href="https://www.instagram.com/meeshaai_hub/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-slate-300 transition-all hover:border-pink-500/40 hover:text-pink-400 hover:-translate-y-0.5"
@@ -125,7 +125,7 @@ export function StorefrontFooterChrome() {
                   <circle cx="12" cy="12" r="4.25" />
                   <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
                 </svg>
-                @hello.meeshaai
+                @meeshaai_hub
               </a>
 
               <a
